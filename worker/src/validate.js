@@ -28,7 +28,7 @@ function asText(value) {
 function limited(value, max, label) {
   const text = asText(value);
   if ([...text].length > max) {
-    throw new PublicError(`${label}太长，没有保存。`);
+    throw new PublicError(`${label}过长，未予保存。`);
   }
   return text;
 }
@@ -39,29 +39,29 @@ export const PASSWORD_MAX = 40;
 export function cleanPassword(password) {
   const text = asText(password).replace(/[\u0000-\u001f]/g, "").trim();
   const length = [...text].length;
-  if (!text) throw new PublicError("请设置一个编辑密码。");
-  if (length < PASSWORD_MIN) throw new PublicError("编辑密码至少要 6 个字。");
-  if (length > PASSWORD_MAX) throw new PublicError("编辑密码请控制在 40 个字以内。");
+  if (!text) throw new PublicError("请设置编辑密码。");
+  if (length < PASSWORD_MIN) throw new PublicError("编辑密码至少需要 6 个字符。");
+  if (length > PASSWORD_MAX) throw new PublicError("编辑密码请控制在 40 个字符以内。");
   return text;
 }
 
 export function cleanName(name) {
   const text = asText(name).replace(/[\u0000-\u001f]/g, "").trim();
-  if (!text) throw new PublicError("请给这个页面起个名字。");
+  if (!text) throw new PublicError("请填写页面名称。");
   if ([...text].length > 40) throw new PublicError("页面名称请控制在 40 个字以内。");
   return text;
 }
 
 export function validateEntry(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
-    throw new PublicError("这一则的格式不对。");
+    throw new PublicError("本则格式不正确。");
   }
   const entry = {};
   for (const [key, max] of Object.entries(MAIN_LIMITS)) {
-    entry[key] = limited(input[key], max, "这一栏");
+    entry[key] = limited(input[key], max, "本栏");
   }
   entry.title = entry.title.trim();
-  if (!entry.title) throw new PublicError("请先写标题。");
+  if (!entry.title) throw new PublicError("请先填写标题。");
   if ([...entry.title].length > 120) throw new PublicError("标题请控制在 120 个字以内。");
   if (!BADGES.has(entry.badge)) entry.badge = "own";
 
@@ -74,7 +74,7 @@ export function validateEntry(input) {
   entry.source.url = entry.source.url.trim();
   entry.source.note = entry.source.note.trim();
   if (entry.source.url && !/^https?:\/\//i.test(entry.source.url)) {
-    throw new PublicError("原文链接需要以 http:// 或 https:// 开头。");
+    throw new PublicError("原文链接须以 http:// 或 https:// 开头。");
   }
 
   const deepIn = input.deep && typeof input.deep === "object" ? input.deep : {};
@@ -91,10 +91,10 @@ export function validateEntry(input) {
     ...Object.values(entry.deep),
   ];
   if (!parts.some((part) => part.trim())) {
-    throw new PublicError("请至少写下正文或一个栏目。");
+    throw new PublicError("请至少填写正文或一个栏目。");
   }
   if (JSON.stringify(entry).length > 80000) {
-    throw new PublicError("这一则太长，没有保存。请删掉一些文字再试。");
+    throw new PublicError("本则内容过长，未予保存。请删减部分文字后再试。");
   }
   return entry;
 }

@@ -221,7 +221,7 @@ test("appreciation failure stays in Chinese and does not remove manual use", asy
     await call(db, "/v1/appreciate", { method: "POST", token: editToken, body: { pageId: id, text: article } }),
   );
   assert.equal(missing.status, 503);
-  assert.match(missing.data.error, /还没有接上/);
+  assert.match(missing.data.error, /尚未配置/);
   assert.match(missing.data.error, /按小标题整理/);
 
   const quota = await json(
@@ -276,7 +276,7 @@ test("short text does not spend the daily appreciation count", async () => {
     await call(db, "/v1/appreciate", { method: "POST", token: editToken, ai, body: { pageId: id, text: article } }),
   );
   assert.equal(blocked.status, 429);
-  assert.match(blocked.data.error, /这个页面今天/);
+  assert.match(blocked.data.error, /本页今日/);
   assert.equal(calls, 8);
 });
 
@@ -295,8 +295,8 @@ test("Grok path waits for a write-back and does not invent a draft", async () =>
     }),
   );
   assert.equal(closed.status, 503);
-  assert.match(closed.data.error, /还没有接上/);
-  assert.match(closed.data.error, /不能把赏析送回网页/);
+  assert.match(closed.data.error, /尚未配置/);
+  assert.match(closed.data.error, /无法将赏析回传/);
 
   const grok = {
     url: "https://example.com/grok-routine",
@@ -377,12 +377,12 @@ test("a password unlocks the hidden edit key, and a duplicate password creates n
 
   const duplicate = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "乙页", password } }));
   assert.equal(duplicate.status, 409);
-  assert.match(duplicate.data.error, /已经有人用了/);
+  assert.match(duplicate.data.error, /已被使用/);
   assert.equal(duplicate.data.id, undefined);
 
   const short = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "丙页", password: "12345" } }));
   assert.equal(short.status, 400);
-  assert.match(short.data.error, /至少要 6/);
+  assert.match(short.data.error, /6 个字符/);
 });
 
 test("an older page still accepts its original random edit key", async () => {

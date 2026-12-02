@@ -88,7 +88,7 @@ function message(text, kind = "bad") {
 
 function homeHint() {
   return el("p", { class: "step-hint" }, [
-    "点左上角「长文赏析」，或右上角「目录」，",
+    "可点击左上角「长文赏析」，或右上角「目录」，",
     el("a", { href: "index.html", text: "返回首页" }),
     "。",
   ]);
@@ -112,14 +112,14 @@ function setBusy(button, busy, label) {
 }
 
 async function renderHome(main) {
-  document.title = "自己的页面 · 长文赏析";
+  document.title = "个人页面 · 长文赏析";
   main.replaceChildren();
   if (!apiBase()) {
     main.append(
-      el("header", { class: "hero" }, [el("h1", { text: "自己的页面" })]),
+      el("header", { class: "hero" }, [el("h1", { text: "个人页面" })]),
       el("div", {
         class: "notice",
-        text: "个人页面的保存服务还没有接上。站长需要按仓库说明部署免费的 Cloudflare Worker，并把地址写进 js/config.js。接上之前，不能建立可以分享的页面。",
+        text: "个人页面的保存服务尚未配置。请管理员按仓库说明部署免费的 Cloudflare Worker，并将地址写入 js/config.js。配置完成前，无法创建可分享的页面。",
       }),
       homeHint(),
     );
@@ -133,15 +133,15 @@ async function renderHome(main) {
   }
   main.append(
     el("header", { class: "hero" }, [
-      el("h1", { text: "建立自己的页面" }),
+      el("h1", { text: "创建个人页面" }),
       el("p", {
         class: "lead",
-        text: "公开目录里的赏析不会改动。你写的内容只出现在你自己的页面上。别人打开分享链接只能阅读，不能修改。",
+        text: "公开目录中的赏析不受影响。所写内容只出现在创建者的页面上。他人通过分享链接只能阅读，不能修改。",
       }),
     ]),
   );
   if (!online) {
-    main.append(message("暂时连不上保存服务。如果站长还没部署，请先看仓库说明里的步骤。"));
+    main.append(message("暂时无法连接保存服务。若尚未部署，请先查阅仓库说明中的步骤。"));
     main.append(homeHint());
     return;
   }
@@ -155,13 +155,13 @@ async function renderHome(main) {
   password.id = "page-password";
   password.maxLength = 40;
   password.required = true;
-  const button = el("button", { class: "btn btn-primary", type: "submit", id: "create-page", text: "建立页面" });
+  const button = el("button", { class: "btn btn-primary", type: "submit", id: "create-page", text: "创建页面" });
   const form = el("form", { class: "panel" }, [
     field("页面名称", name),
     field("编辑密码", password),
     el("p", {
       class: "hint key-soon",
-      text: "请自己设一个编辑密码，至少 6 个字。不要用太简单的，比如纯数字或和页面名称一样。这个密码不能和别人重复。分享链接里没有它。",
+      text: "请自行设置编辑密码，至少 6 个字符。请勿使用过于简单的密码，例如纯数字或与页面名称相同。此密码不可与他人重复。分享链接中不包含密码。",
     }),
     el("div", { class: "actions" }, [button]),
     status,
@@ -178,17 +178,17 @@ async function renderHome(main) {
       return;
     }
     if ([...pagePassword].length < 6) {
-      status.append(message("编辑密码至少要 6 个字。"));
+      status.append(message("编辑密码至少需要 6 个字符。"));
       return;
     }
-    setBusy(button, true, "正在建立…");
+    setBusy(button, true, "正在创建…");
     try {
       const created = await api.createPage(pageName, pagePassword);
       remember(created.id, created.name, pagePassword);
       location.href = pageHref(created.id);
     } catch (error) {
-      status.append(message(error.message || "没有建立成功。"));
-      setBusy(button, false, "建立页面");
+      status.append(message(error.message || "创建未成功。"));
+      setBusy(button, false, "创建页面");
     }
   });
   main.append(form, homeHint());
@@ -198,7 +198,7 @@ async function renderHome(main) {
     for (const [id, title] of known) {
       list.append(el("li", {}, [el("a", { href: `p.html?id=${encodeURIComponent(id)}`, text: title })]));
     }
-    main.append(el("section", { class: "issue" }, [el("h2", { text: "这台浏览器上建立过的页面" }), list]));
+    main.append(el("section", { class: "issue" }, [el("h2", { text: "本浏览器中创建过的页面" }), list]));
   }
 }
 
@@ -207,7 +207,7 @@ function ownerBar(page, token) {
   if (page.canEdit) {
     bar.append(el("a", { class: "btn btn-primary", id: "add-entry", href: `p.html?id=${encodeURIComponent(page.id)}&new=1`, text: "添加一则赏析" }));
     const rename = textInput("rename", page.name);
-    const renameButton = el("button", { class: "btn btn-quiet", type: "submit", text: "改名称" });
+    const renameButton = el("button", { class: "btn btn-quiet", type: "submit", text: "修改名称" });
     const renameStatus = el("div");
     const form = el("form", { class: "rename" }, [rename, renameButton, renameStatus]);
     form.addEventListener("submit", async (event) => {
@@ -224,13 +224,13 @@ function ownerBar(page, token) {
     });
     bar.append(form);
   } else {
-    bar.append(el("p", { id: "read-only-note", class: "hint", text: "你正在阅读分享页面。只有建立者可以添加、修改或删除。" }));
+    bar.append(el("p", { id: "read-only-note", class: "hint", text: "当前为分享页面，仅供阅读。只有创建者可以添加、修改或删除。" }));
     const details = el("details", {}, [
-      el("summary", { text: "我是建立者，要在这台设备上编辑" }),
+      el("summary", { text: "我是创建者，在此设备上继续编辑" }),
     ]);
     const input = el("input", { type: "password", name: "key", autocomplete: "current-password" });
     input.id = "restore-key";
-    input.placeholder = "填入建立时设的密码。以前的长密钥也可以";
+    input.placeholder = "请输入创建时设置的密码，此前的长密钥仍可使用";
     const button = el("button", { class: "btn btn-quiet", type: "submit", id: "restore-button", text: "恢复编辑" });
     const status = el("div");
     const form = el("form", {}, [field("编辑密码", input), button, status]);
@@ -239,14 +239,14 @@ function ownerBar(page, token) {
       status.replaceChildren();
       const key = input.value.trim();
       if (!key) {
-        status.append(message("请先填入编辑密码。"));
+        status.append(message("请先填写编辑密码。"));
         return;
       }
-      setBusy(button, true, "正在核对…");
+      setBusy(button, true, "正在验证…");
       try {
         const result = await api.getPage(page.id, key);
         if (!result.page.canEdit) {
-          status.append(message("密码不对，页面没有改动。"));
+          status.append(message("密码不正确，页面未作修改。"));
           setBusy(button, false, "恢复编辑");
           return;
         }
@@ -268,11 +268,11 @@ function shareButton(id, entryId) {
     class: "btn btn-quiet",
     type: "button",
     id: "share-link",
-    text: entryId ? "复制这一则的链接" : "复制分享链接",
+    text: entryId ? "复制本则链接" : "复制分享链接",
   });
   button.addEventListener("click", async () => {
     const ok = await copyText(pageHref(id, entryId));
-    button.textContent = ok ? "已复制" : "请手动复制地址栏里的链接";
+    button.textContent = ok ? "已复制" : "复制未成功，请手动复制地址栏中的链接";
   });
   return button;
 }
@@ -284,19 +284,19 @@ function keyReveal(pageId) {
   box.append(
     el("p", {
       class: "key-alert",
-      text: "请把这把密钥抄在本子上，或者截屏保存。",
+      text: "请立即抄录或截图保存此密钥。",
     }),
     el("p", {
-      text: "编辑密钥只在这里完整显示一次。这台浏览器已经记住它；换了浏览器或清掉网站数据之后，要靠抄下来或截屏里的密钥才能继续修改。分享链接里没有这把密钥。",
+      text: "编辑密钥仅在此处完整显示一次。本浏览器已保存该密钥；更换浏览器或清除网站数据后，须凭抄录或截图中的密钥继续修改。分享链接中不包含此密钥。",
     }),
     el("p", { class: "token", id: "edit-token", text: token }),
   );
   const copy = el("button", { class: "btn btn-quiet", type: "button", text: "复制密钥" });
   copy.addEventListener("click", async () => {
     const ok = await copyText(token);
-    copy.textContent = ok ? "已复制" : "请手动抄下上面的密钥";
+    copy.textContent = ok ? "已复制" : "复制未成功，请手动抄录上方密钥";
   });
-  const done = el("button", { class: "btn btn-primary", type: "button", text: "我已抄下或截好屏" });
+  const done = el("button", { class: "btn btn-primary", type: "button", text: "我已抄录或截图保存" });
   done.addEventListener("click", () => {
     sessionStorage.removeItem(REVEAL_PREFIX + pageId);
     box.remove();
@@ -307,7 +307,7 @@ function keyReveal(pageId) {
 
 function entryList(page) {
   if (!page.entries.length) {
-    return el("p", { text: page.canEdit ? "还没有赏析。点上面的「添加一则赏析」写第一则。" : "这一页还没有赏析。" });
+    return el("p", { text: page.canEdit ? "尚未添加赏析。请点击上方「添加一则赏析」撰写第一则。" : "本页尚未添加赏析。" });
   }
   const list = el("ol");
   for (const entry of page.entries) {
@@ -320,18 +320,18 @@ function entryList(page) {
       ]),
     );
   }
-  return el("section", { class: "issue", id: "entry-list" }, [el("h2", { text: "这一页的赏析" }), list]);
+  return el("section", { class: "issue", id: "entry-list" }, [el("h2", { text: "本页赏析" }), list]);
 }
 
 function deletePageBox(page, token) {
   const details = el("details", { class: "danger-zone" });
   details.append(el("summary", { text: "删除整个页面" }));
   const input = textInput("confirm");
-  input.placeholder = "输入页面名称以确认";
+  input.placeholder = "请输入页面名称以确认";
   const status = el("div");
-  const button = el("button", { class: "btn btn-danger", type: "submit", text: "删除这个页面" });
+  const button = el("button", { class: "btn btn-danger", type: "submit", text: "删除此页面" });
   const form = el("form", {}, [
-    el("p", { class: "hint", text: "删除后分享链接会失效，里面的赏析也不能恢复。" }),
+    el("p", { class: "hint", text: "删除后，分享链接将失效，其中的赏析无法恢复。" }),
     field("再次输入页面名称", input),
     button,
     status,
@@ -340,7 +340,7 @@ function deletePageBox(page, token) {
     event.preventDefault();
     status.replaceChildren();
     if (input.value.trim() !== page.name) {
-      status.append(message("页面名称没有对上，所以没有删除。"));
+      status.append(message("页面名称不一致，未执行删除。"));
       return;
     }
     setBusy(button, true, "正在删除…");
@@ -350,7 +350,7 @@ function deletePageBox(page, token) {
       location.href = "p.html";
     } catch (error) {
       status.append(message(error.message));
-      setBusy(button, false, "删除这个页面");
+      setBusy(button, false, "删除此页面");
     }
   });
   details.append(form);
@@ -383,7 +383,7 @@ function editorForm(draft) {
     el("option", { value: "upload", text: "文档导入" }),
     el("option", { value: "url", text: "已读原文" }),
     el("option", { value: "partial", text: "暂按摘录" }),
-    el("option", { value: "full", text: "已读原文（自标）" }),
+    el("option", { value: "full", text: "已读原文（自行标注）" }),
   ]);
   badge.value = draft.badge || "own";
   const form = el("form", { id: "entry-form", class: "panel" });
@@ -460,9 +460,9 @@ function renderEditor(main, page, token, existing) {
     preview.replaceChildren(renderEntry(readForm(form)));
   };
   form.addEventListener("input", refresh);
-  const save = el("button", { class: "btn btn-primary", type: "submit", id: "save-entry", text: existing ? "保存修改" : "保存到这个页面" });
+  const save = el("button", { class: "btn btn-primary", type: "submit", id: "save-entry", text: existing ? "保存修改" : "保存到本页" });
   form.append(
-    el("p", { class: "hint", text: "请只保存你有权使用的文字。公开目录不转载原文；你的页面由你自己负责。" }),
+    el("p", { class: "hint", text: "请只保存您有权使用的文字。公开目录不转载原文；个人页面的内容由创建者自行负责。" }),
     el("div", { class: "actions" }, [
       save,
       el("a", { class: "btn btn-quiet", href: `p.html?id=${encodeURIComponent(page.id)}`, text: "取消" }),
@@ -476,7 +476,7 @@ function renderEditor(main, page, token, existing) {
     try {
       entry = validateEntry(readForm(form));
     } catch (error) {
-      status.append(message(error instanceof PublicError ? error.message : "这一则还不完整。"));
+      status.append(message(error instanceof PublicError ? error.message : "本则内容尚不完整。"));
       return;
     }
     setBusy(save, true, "正在保存…");
@@ -486,8 +486,8 @@ function renderEditor(main, page, token, existing) {
         : await api.createEntry(page.id, token, entry);
       location.href = pageHref(page.id, saved.entry.id);
     } catch (error) {
-      status.append(message(error.message || "没有保存成功。"));
-      setBusy(save, false, existing ? "保存修改" : "保存到这个页面");
+      status.append(message(error.message || "保存未成功。"));
+      setBusy(save, false, existing ? "保存修改" : "保存到本页");
     }
   });
 
@@ -523,18 +523,18 @@ function renderEditor(main, page, token, existing) {
   const grokHint = el("p", {
     class: "hint",
     id: "grok-hint",
-    text: "北辰还没有接上。站长还没在保存服务里配好 webhook 和写回密钥，这一路现在不能把赏析送回网页。请先用启明，或按小标题整理。",
+    text: "北辰尚未配置。管理员尚未在保存服务中设置 webhook 与写回密钥，目前无法将赏析回传到网页。请先使用启明，或按小标题整理。",
   });
   grokButton.disabled = true;
   const ready = el("div", { id: "read-ready", hidden: true }, [
-    el("h3", { text: "文章已经读到" }),
+    el("h3", { text: "文章已读取" }),
     readSummary,
     el("div", { class: "ai-choices" }, [
       el("div", { class: "ai-choice" }, [
         autoButton,
         el("p", {
           class: "hint",
-          text: "由站内模型撰写。速度较快，深度不及北辰。",
+          text: "由本站自带的模型撰写。速度较快，深度略逊于北辰。",
         }),
       ]),
       el("div", { class: "ai-choice" }, [
@@ -545,7 +545,7 @@ function renderEditor(main, page, token, existing) {
     el("div", { class: "actions" }, [manualButton]),
     readyStatus,
   ]);
-  const grokConnectedHint = "由「文章视频分析」撰写。赏析更为深入，完成较慢，使用站长的 Grok Bot 用量。";
+  const grokConnectedHint = "由「文章视频分析」撰写。赏析更为深入，完成较慢，将使用管理员的 Grok Bot 额度。";
   api.health().then((data) => {
     if (data && data.grok) {
       grokButton.disabled = false;
@@ -556,8 +556,8 @@ function renderEditor(main, page, token, existing) {
   function stage(text, extras) {
     article = { text: String(text || "").trim(), extras };
     const count = [...article.text].length;
-    const title = extras.title ? `标题先记成「${extras.title}」。` : "";
-    readSummary.textContent = `已经读到约 ${count} 字。${title}请选择下面一种整理方式。`;
+    const title = extras.title ? `标题暂记为「${extras.title}」。` : "";
+    readSummary.textContent = `已读取约 ${count} 字。${title}请选择下方一种整理方式。`;
     ready.hidden = false;
     readyStatus.replaceChildren();
     ready.scrollIntoView({ block: "nearest" });
@@ -568,7 +568,7 @@ function renderEditor(main, page, token, existing) {
     readyStatus.replaceChildren();
     showDraft(
       textToDraft(article.text, article.extras),
-      "已经按文中小标题整理。没有这些小标题时，原文会留在「正文」里。可以继续改，再保存。",
+      "已按文中小标题整理。若无此类小标题，原文将保留在「正文」中。可继续修改后再保存。",
     );
   }
 
@@ -588,7 +588,7 @@ async function runAuto() {
     if (!article) return;
     readyStatus.replaceChildren();
     if ([...article.text].length < 80) {
-      readyStatus.append(message("这篇太短，赏析写不起来。请换一篇完整的文章，或改用按小标题整理。"));
+      readyStatus.append(message("这篇文章太短，无法生成赏析。请更换一篇完整文章，或改为按小标题整理。"));
       return;
     }
     setChoiceBusy(true);
@@ -597,11 +597,11 @@ async function runAuto() {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
       const result = await api.appreciate(page.id, token, article.text, titleHint, "workers");
       if (!result.draft || !result.draft.core) {
-        throw new Error("启明没有写成。请再试一次，或改用按小标题整理。");
+        throw new Error("启明未能完成。请再试一次，或改为按小标题整理。");
       }
-      showAppreciation(result.draft, "启明已经写好。请改一改，核对可背句是不是原文，再保存。现在还没有保存。");
+      showAppreciation(result.draft, "启明已撰写完成。请修改并核对可背句是否出自原文，然后再保存。当前尚未保存。");
     } catch (error) {
-      readyStatus.append(message(error.message || "启明没有写成。你仍可以按小标题整理。"));
+      readyStatus.append(message(error.message || "启明未能完成。仍可按小标题整理。"));
     } finally {
       setBusy(autoButton, false, "启明");
       setChoiceBusy(false);
@@ -613,30 +613,30 @@ async function runAuto() {
     while (Date.now() - started < 6 * 60 * 1000) {
       const job = await api.appreciateJob(page.id, token, jobId);
       if (job.status === "done" && job.draft && job.draft.core) return job.draft;
-      if (job.status === "failed") throw new Error(job.error || "北辰没有把赏析写回网页。");
+      if (job.status === "failed") throw new Error(job.error || "北辰未能将赏析回传到网页。");
       await new Promise((resolve) => setTimeout(resolve, 4000));
     }
-    throw new Error("等了几分钟，网页还没收到写回。如果助手只把结果留在聊天里，这个页面收不到。你可以过一会儿再看，或改用启明。");
+    throw new Error("已等待数分钟，网页尚未收到回传。若结果只留在对话中，本页无法接收。可稍后查看，或改用启明。");
   }
 
   async function runGrok() {
     if (!article) return;
     readyStatus.replaceChildren();
     if ([...article.text].length < 80) {
-      readyStatus.append(message("这篇太短，赏析写不起来。请换一篇完整的文章，或改用按小标题整理。"));
+      readyStatus.append(message("这篇文章太短，无法生成赏析。请更换一篇完整文章，或改为按小标题整理。"));
       return;
     }
     setChoiceBusy(true);
-    setBusy(grokButton, true, "正在等助手…");
-    readyStatus.append(message("已经交给北辰。要等它写完并写回这个网页。现在还没有保存。", "ok"));
+    setBusy(grokButton, true, "正在等待北辰…");
+    readyStatus.append(message("已提交给北辰，须待撰写完成并回传到本页。当前尚未保存。", "ok"));
     try {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
       const started = await api.appreciate(page.id, token, article.text, titleHint, "grok");
-      if (!started.jobId) throw new Error("北辰没有开始。");
+      if (!started.jobId) throw new Error("北辰未能开始。");
       const draft = await pollGrok(started.jobId);
-      showAppreciation(draft, "北辰已经写回。请改一改，核对可背句是不是原文，再保存。现在还没有保存。");
+      showAppreciation(draft, "北辰已回传。请修改并核对可背句是否出自原文，然后再保存。当前尚未保存。");
     } catch (error) {
-      readyStatus.append(message(error.message || "北辰没有把赏析送回网页。你可以改用启明，或按小标题整理。"));
+      readyStatus.append(message(error.message || "北辰未能将赏析回传到网页。可改用启明，或按小标题整理。"));
     } finally {
       setBusy(grokButton, false, "北辰");
       setChoiceBusy(false);
@@ -654,7 +654,7 @@ async function runAuto() {
   const fileStatus = el("div");
   const fileInput = el("input", { type: "file", id: "file-input", accept: ".md,.markdown,.txt,.pdf,.doc,.docx,text/plain,application/pdf" });
   const drop = el("div", { class: "drop" }, [
-    el("p", { text: "把文件拖到这里，或点击选择。支持 Markdown、PDF、Word（.doc、.docx）和纯文本（.txt）。" }),
+    el("p", { text: "将文件拖到此处，或点击选择。支持 Markdown、PDF、Word（.doc、.docx）和纯文本（.txt）。" }),
     fileInput,
   ]);
   async function takeFile(file) {
@@ -663,9 +663,9 @@ async function runAuto() {
     try {
       const loaded = await preparedUpload(file);
       stage(loaded.text, loaded.extras);
-      fileStatus.append(message("已经从文档里读出文字。请对一下是不是全文，再选择怎么整理。", "ok"));
+      fileStatus.append(message("已经从文档里读出文字。请核对是否为全文，再选择整理方式。", "ok"));
     } catch (error) {
-      fileStatus.append(message(error.message || "这份文档没有读出来。"));
+      fileStatus.append(message(error.message || "未能读取此文档。"));
     }
   }
   fileInput.addEventListener("change", () => takeFile(fileInput.files && fileInput.files[0]));
@@ -699,10 +699,10 @@ async function runAuto() {
       const bytes = new Uint8Array(await response.arrayBuffer());
       const loaded = await preparedFetched({ kind, bytes, finalUrl, contentType });
       stage(loaded.text, loaded.extras);
-      urlStatus.append(message("已经读到全文。请对一下内容，再选择怎么整理。", "ok"));
+      urlStatus.append(message("已经读到全文。请核对内容，再选择整理方式。", "ok"));
     } catch (error) {
       const text = error instanceof ApiError ? error.message : error.message;
-      urlStatus.append(message(text || "没有读到全文。请改用上传文档，或把正文直接粘贴过来。"));
+      urlStatus.append(message(text || "没有读到全文。请改用上传文档，或直接粘贴正文。"));
     } finally {
       setBusy(fetchButton, false, "读取全文");
     }
@@ -710,29 +710,29 @@ async function runAuto() {
 
   const paste = area("paste", "", 12);
   paste.id = "paste-text";
-  paste.placeholder = "在这里粘贴或打字。读入之后可以选择自动赏析，或按文中已有小标题整理。";
+  paste.placeholder = "请在此粘贴或输入。读入后可选择自动赏析，或按文中已有小标题整理。";
   const usePaste = el("button", { class: "btn btn-primary", type: "button", id: "use-paste", text: "使用这段文字" });
   const pasteStatus = el("div");
   usePaste.addEventListener("click", () => {
     pasteStatus.replaceChildren();
     const raw = paste.value.trim();
     if ([...raw].length < 10) {
-      pasteStatus.append(message("请先粘贴或写下正文。"));
+      pasteStatus.append(message("请先粘贴或输入正文。"));
       return;
     }
-    stage(raw, { badge: "own", note: "直接写下的文字。" });
+    stage(raw, { badge: "own", note: "直接撰写的文字。" });
   });
 
   const panels = {
     file: el("div", { role: "tabpanel", id: "panel-file" }, [drop, fileStatus]),
     url: el("div", { role: "tabpanel", id: "panel-url" }, [
-      el("p", { class: "hint", text: "填写文章原文的网址。只有读到全文才会放进编辑区。如果网页要登录、只有摘要，或正文由脚本临时加载，会停下来，请改用上传或粘贴。" }),
+      el("p", { class: "hint", text: "请填写原文网址。仅在读到全文后才会放入编辑区。若网页需要登录、只有摘要，或正文由脚本临时加载，将停止读取，请改用上传或粘贴。" }),
       field("文章网址", urlInput),
       el("div", { class: "actions" }, [fetchButton]),
       urlStatus,
     ]),
     paste: el("div", { role: "tabpanel", id: "panel-paste" }, [
-      el("p", { class: "hint", text: "把正文贴在这里，或直接打字。点「使用这段文字」之后，再选择自动赏析或按小标题整理。" }),
+      el("p", { class: "hint", text: "请在此粘贴正文，或直接输入。点击「使用这段文字」后，再选择自动赏析或按小标题整理。" }),
       paste,
       el("div", { class: "actions" }, [usePaste]),
       pasteStatus,
@@ -760,8 +760,8 @@ async function runAuto() {
   }
   selectTab("paste");
   const methods = el("section", { class: "panel", id: "methods" }, [
-    el("h2", { text: "先放入文章" }),
-    el("p", { class: "hint", text: "三种方式任选一种。读出文字之后，可以选择自动赏析，或按文中已有小标题整理。结果先给你改，不会自动保存。" }),
+    el("h2", { text: "导入文章" }),
+    el("p", { class: "hint", text: "三种方式任选其一。读出文字后，可选择自动赏析，或按文中已有小标题整理。结果可供核对、修改，不会自动保存。" }),
     tabs,
     panels.file,
     panels.url,
@@ -778,11 +778,11 @@ async function renderPage(main, id, mode) {
   try {
     result = await api.getPage(id, token);
   } catch (error) {
-    document.title = "自己的页面 · 长文赏析";
+    document.title = "个人页面 · 长文赏析";
     main.replaceChildren(
-      el("header", { class: "hero" }, [el("h1", { text: "这一页打不开" })]),
-      message(error.message || "没有找到这个页面。"),
-      el("p", {}, [el("a", { href: "p.html", text: "建立自己的页面" })]),
+      el("header", { class: "hero" }, [el("h1", { text: "页面无法打开" })]),
+      message(error.message || "未找到该页面。"),
+      el("p", {}, [el("a", { href: "p.html", text: "创建个人页面" })]),
       homeHint(),
     );
     return;
@@ -793,17 +793,17 @@ async function renderPage(main, id, mode) {
   main.replaceChildren();
   const header = el("header", { class: "hero" }, [
     el("h1", { text: page.name }),
-    el("p", { class: "meta-line", text: "这一页不在公开目录里。只有建立者可以修改。" }),
+    el("p", { class: "meta-line", text: "本页不在公开目录中。只有创建者可以修改。" }),
   ]);
   main.append(header);
   const reveal = keyReveal(page.id);
   if (reveal && page.canEdit) main.append(reveal);
   main.append(homeHint());
   main.append(el("div", { class: "actions" }, [shareButton(page.id), ownerBar(page, token)]));
-  if (page.tokenStatus === "bad") main.append(message("这台设备上保存的编辑密码不对。可以在下面重新填入。"));
+  if (page.tokenStatus === "bad") main.append(message("此设备上保存的编辑密码不正确。请在下方重新填写。"));
 
   if ((mode.creating || mode.editing) && !page.canEdit) {
-    main.append(message("只有建立这个页面的人可以添加或修改。"));
+    main.append(message("只有本页创建者可以添加或修改。"));
     main.append(entryList(page));
     return;
   }
@@ -815,12 +815,12 @@ async function renderPage(main, id, mode) {
   if (mode.entryId) {
     const entry = page.entries.find((item) => item.id === mode.entryId);
     if (!entry) {
-      main.append(message("没有找到这一则。它可能已经删掉了。"));
-      main.append(el("p", {}, [el("a", { href: `p.html?id=${encodeURIComponent(page.id)}`, text: "返回这一页" })]));
+      main.append(message("未找到本则赏析，可能已被删除。"));
+      main.append(el("p", {}, [el("a", { href: `p.html?id=${encodeURIComponent(page.id)}`, text: "返回本页" })]));
       return;
     }
     if (mode.editing) {
-      main.append(el("h2", { text: "修改这则赏析" }));
+      main.append(el("h2", { text: "修改本则赏析" }));
       renderEditor(main, page, token, entry);
       return;
     }
@@ -828,14 +828,14 @@ async function renderPage(main, id, mode) {
     main.append(view);
     const actions = [
       shareButton(page.id, entry.id),
-      el("a", { href: `p.html?id=${encodeURIComponent(page.id)}`, text: "返回这一页" }),
+      el("a", { href: `p.html?id=${encodeURIComponent(page.id)}`, text: "返回本页" }),
       el("a", { href: "index.html", text: "返回首页" }),
     ];
     if (page.canEdit) {
       actions.push(el("a", { href: `p.html?id=${encodeURIComponent(page.id)}&e=${encodeURIComponent(entry.id)}&edit=1`, text: "修改" }));
-      const remove = el("button", { class: "btn btn-danger", type: "button", id: "delete-entry", text: "删除这则" });
+      const remove = el("button", { class: "btn btn-danger", type: "button", id: "delete-entry", text: "删除本则" });
       remove.addEventListener("click", async () => {
-        if (!window.confirm("删除这则赏析？删除后不能恢复。")) return;
+        if (!window.confirm("确定删除本则赏析？删除后无法恢复。")) return;
         remove.disabled = true;
         try {
           await api.deleteEntry(page.id, token, entry.id);
@@ -862,7 +862,7 @@ async function boot() {
     await renderHome(main);
     return;
   }
-  main.replaceChildren(el("p", { text: "正在打开…" }));
+  main.replaceChildren(el("p", { text: "正在加载…" }));
   await renderPage(main, id, {
     entryId: params.get("e") || "",
     editing: params.get("edit") === "1",

@@ -35,16 +35,16 @@ export function assertPublicHttpUrl(raw, { allowPrivate = false } = {}) {
     throw new PublicError("请输入完整的网址，以 http:// 或 https:// 开头。");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new PublicError("只接受 http 或 https 的网页链接。");
+    throw new PublicError("仅支持 http 或 https 网页链接。");
   }
   if (url.username || url.password) {
-    throw new PublicError("这个链接里带有账号信息，不能读取。");
+    throw new PublicError("该链接包含账号信息，无法读取。");
   }
   if (!allowPrivate && url.port && url.port !== "80" && url.port !== "443") {
-    throw new PublicError("请使用普通网页链接。读不了的话，请改用上传或粘贴。");
+    throw new PublicError("请使用常规网页链接。若无法读取，请改用上传或粘贴。");
   }
   if (!allowPrivate && isBlockedHost(url.hostname)) {
-    throw new PublicError("这个地址不能读取。请换一个公开的网页，或改用上传、粘贴。");
+    throw new PublicError("该地址无法读取。请更换公开网页，或改用上传、粘贴。");
   }
   return url;
 }

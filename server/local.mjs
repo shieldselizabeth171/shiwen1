@@ -106,7 +106,7 @@ const server = createServer(async (req, res) => {
   } catch (error) {
     console.error(error);
     res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ ok: false, error: "服务暂时出了问题，请稍后再试。" }));
+    res.end(JSON.stringify({ ok: false, error: "服务暂时不可用，请稍后再试。" }));
   }
 });
 

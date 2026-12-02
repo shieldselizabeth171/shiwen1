@@ -6,7 +6,7 @@ import { textToDraft } from "./fields.js";
 import { htmlToPlain } from "./htmltext.js";
 import { rtfToText } from "./rtf.js";
 
-const ALT = "请改用上传文档，或把正文直接粘贴过来。";
+const ALT = "请改用上传文档，或直接粘贴正文。";
 const EXTENSIONS = new Set(["md", "markdown", "txt", "pdf", "doc", "docx"]);
 
 function isZip(bytes) {
@@ -38,9 +38,9 @@ export async function extractPdf(bytes) {
   } catch (error) {
     const name = error && error.name ? error.name : "";
     if (name === "PasswordException" || /password/i.test(String(error))) {
-      throw new Error("这份 PDF 有密码，打不开。请先去掉密码，或把正文粘贴过来。");
+      throw new Error("该 PDF 设有密码，无法打开。请先去除密码，或直接粘贴正文。");
     }
-    throw new Error("这份 PDF 没有打开。请另存成文本，或把正文粘贴过来。");
+    throw new Error("该 PDF 未能打开。请另存为文本，或直接粘贴正文。");
   }
   let title = "";
   try {
@@ -81,14 +81,14 @@ async function parseLegacyDoc(bytes) {
   if (head.includes("{\\rtf")) return rtfToText(bytes);
   const sample = decodeTextFile(bytes.subarray(0, Math.min(bytes.length, 800)));
   if (/<(?:html|w:wordDocument|xml|body)\b/i.test(sample)) return htmlToPlain(decodeTextFile(bytes));
-  throw new Error("这份 .doc 没有读出正文。可以在 Word 里另存为 .docx 或 .txt，再上传。");
+  throw new Error("该 .doc 未能读出正文。请在 Word 中另存为 .docx 或 .txt 后再上传。");
 }
 
 export async function textFromUpload(bytes, extension) {
   if (extension === "pdf") {
     const pdf = await extractPdf(bytes);
     if ([...pdf.text].length < 10) {
-      throw new Error("没有从这份 PDF 里读出正文。如果是扫描件，请换成可选中文字的文档，或把正文粘贴过来。");
+      throw new Error("未能从该 PDF 中读出正文。若为扫描件，请改用可选中文字的文档，或直接粘贴正文。");
     }
     return pdf;
   }
@@ -105,13 +105,13 @@ export async function preparedUpload(file) {
     throw new Error("只能上传 Markdown、PDF、Word（.doc、.docx）或纯文本（.txt）。");
   }
   if (file.size > 15 * 1024 * 1024) {
-    throw new Error("文件太大（超过 15MB）。请把正文另存成文本再上传。");
+    throw new Error("文件过大（超过 15MB）。请将正文另存为文本后再上传。");
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const parsed = await textFromUpload(bytes, extension);
   const text = parsed.text.trim();
   if ([...text].length < 10) {
-    throw new Error("没有从这份文档里读出正文。请确认文件里有可选中的文字，或改用粘贴。");
+    throw new Error("未能从该文档中读出正文。请确认文件中有可选中的文字，或改为粘贴。");
   }
   const named = String(parsed.title || "").trim();
   return {
@@ -119,7 +119,7 @@ export async function preparedUpload(file) {
     extras: {
       title: named || (file.name || "未命名文稿").replace(/\.[^.]+$/, ""),
       badge: "upload",
-      note: "由上传的文档读取。",
+      note: "提取自上传的文档。",
       replaceTitle: !named,
     },
   };
@@ -137,7 +137,7 @@ export async function preparedFetched(payload) {
   const source = {
     badge: "url",
     url: finalUrl,
-    note: "由网页读取全文。",
+    note: "提取自网页全文。",
   };
   if (kind === "html") {
     const article = extractArticleFromHtml(decodeHtmlBytes(bytes, contentType));
@@ -156,22 +156,22 @@ export async function preparedFetched(payload) {
   if (kind === "pdf") {
     const pdf = await extractPdf(bytes);
     if (pdf.pages > 0 && [...pdf.text].length < 20) {
-      throw new Error(`这份 PDF 像是扫描件，提取不到文字。${ALT}`);
+      throw new Error(`该 PDF 疑似扫描件，无法提取文字。${ALT}`);
     }
-    return { text: pdf.text.trim(), extras: { ...source, title: pdf.title, note: "由网页上的 PDF 读取全文。" } };
+    return { text: pdf.text.trim(), extras: { ...source, title: pdf.title, note: "提取自网页中的 PDF 全文。" } };
   }
   if (kind === "docx") {
-    return { text: (await extractDocx(bytes)).trim(), extras: { ...source, note: "由网页上的 Word 文档读取全文。" } };
+    return { text: (await extractDocx(bytes)).trim(), extras: { ...source, note: "提取自网页中的 Word 文档全文。" } };
   }
   if (kind === "doc") {
-    return { text: (await parseLegacyDoc(bytes)).trim(), extras: { ...source, note: "由网页上的 Word 文档读取全文。" } };
+    return { text: (await parseLegacyDoc(bytes)).trim(), extras: { ...source, note: "提取自网页中的 Word 文档全文。" } };
   }
   if (kind === "text") {
     const text = decodeTextFile(bytes).trim();
-    if ([...text].length < 80) throw new Error(`这个链接里的文字太短，不能当成全文。${ALT}`);
+    if ([...text].length < 80) throw new Error(`该链接中的文字过短，不能作为全文。${ALT}`);
     return { text, extras: source };
   }
-  throw new Error(`这个链接不是能读取的文章页面或文档。${ALT}`);
+  throw new Error(`该链接不是可读取的文章页面或文档。${ALT}`);
 }
 
 export async function draftFromFetched(payload) {
