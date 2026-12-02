@@ -1,0 +1,13 @@
+{
+  "name": "shiwen1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1",
+    "start:api": "node server/local.mjs"
+  },
+  "devDependencies": {
+    "linkedom": "^0.18.12",
+    "puppeteer-core": "^24.15.0"
+  }
+}
