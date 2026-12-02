@@ -64,29 +64,70 @@ a:visited { color: #4a4f80; }
 .site-nav .nav-inner {
   max-width: var(--wide);
   margin: 0 auto;
-  padding: 0.65rem 1.25rem;
+  padding: 0.7rem 1.25rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
 }
 .site-nav .brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
   font-weight: 700;
   color: var(--accent);
   text-decoration: none;
   letter-spacing: 0.12em;
 }
 .site-nav .brand:visited { color: var(--accent); }
+.site-nav .brand-hint {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #8a5a22;
+  border-bottom: 1.5px solid var(--gold);
+  line-height: 1.2;
+}
 .site-nav ul {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
-  gap: 1.1rem;
-  font-size: 0.92rem;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 1.12rem;
+  font-weight: 700;
 }
-.site-nav ul a { text-decoration: none; color: var(--muted); }
-.site-nav ul a:hover { color: var(--accent); }
+.site-nav ul a {
+  display: inline-block;
+  text-decoration: none;
+  color: var(--accent);
+  background: var(--paper);
+  border: 1.5px solid #b8894a;
+  border-radius: 999px;
+  padding: 0.18rem 0.78rem;
+  letter-spacing: 0.06em;
+  line-height: 1.45;
+  box-shadow: 0 1px 0 rgba(163, 120, 66, 0.28);
+}
+.site-nav ul a:visited { color: var(--accent); }
+.site-nav ul a:hover {
+  color: #102e2a;
+  background: #f6ead4;
+  border-color: #8a5a22;
+}
+.site-nav ul a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--paper);
+  border-color: var(--accent);
+}
+.site-nav ul a[aria-current="page"]:visited,
+.site-nav ul a[aria-current="page"]:hover { color: var(--paper); }
+.site-nav a:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 3px;
+}
 
 .wrap {
   max-width: var(--max);
@@ -123,6 +164,17 @@ header.hero h1 {
   font-size: 0.88rem;
   margin: 0 0 1.4rem;
 }
+.step-hint {
+  margin: 1.35rem 0 0;
+  padding: 0.5rem 0.85rem;
+  background: var(--paper);
+  border: 1px dashed #c9b48a;
+  border-radius: 8px;
+  color: #4a4034;
+  font-size: 0.98rem;
+}
+.step-hint a { font-weight: 700; color: var(--accent); }
+.step-hint a:visited { color: var(--accent); }
 
 h2 {
   margin: 2rem 0 0.7rem;
@@ -269,6 +321,9 @@ footer.site-foot a { color: var(--muted); }
   html { font-size: 17px; }
   header.hero h1, .article-head h1 { font-size: 1.45rem; }
   .site-nav .nav-inner { padding: 0.55rem 0.9rem; }
+  .site-nav ul { font-size: 1rem; gap: 0.35rem; }
+  .site-nav ul a { padding: 0.16rem 0.58rem; letter-spacing: 0.03em; }
+  .site-nav .brand-hint { font-size: 0.72rem; }
   .wrap { padding: 1.1rem 0.9rem 4rem; }
 }
 .badge.own { border-color: #b7c3c0; color: var(--accent); background: #f4f7f6; }
@@ -305,6 +360,31 @@ footer.site-foot a { color: var(--muted); }
 }
 .personal textarea { line-height: 1.7; resize: vertical; }
 .personal .hint { color: var(--muted); font-size: 0.92rem; }
+.personal .key-soon {
+  color: #6b3e22;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.personal .key-reveal {
+  border-left-width: 6px;
+  border-left-color: #8a3d18;
+  background: #fbf3e4;
+}
+.personal .key-alert {
+  margin: 0 0 0.45rem;
+  font-size: 1.28rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.03em;
+  color: #7a2e12;
+}
+.personal .key-reveal .token {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid #e0c48a;
+}
 .personal .actions {
   display: flex;
   flex-wrap: wrap;

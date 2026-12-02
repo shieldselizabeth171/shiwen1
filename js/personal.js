@@ -86,6 +86,14 @@ function message(text, kind = "bad") {
   return el("div", { class: kind === "ok" ? "msg ok" : "msg", role: "alert", text });
 }
 
+function homeHint() {
+  return el("p", { class: "step-hint" }, [
+    "点左上角「长文赏析」，或右上角「目录」，",
+    el("a", { href: "index.html", text: "返回首页" }),
+    "。",
+  ]);
+}
+
 function field(label, control) {
   return el("label", { class: "field" }, [el("span", { text: label }), control]);
 }
@@ -113,6 +121,7 @@ async function renderHome(main) {
         class: "notice",
         text: "个人页面的保存服务还没有接上。站长需要按仓库说明部署免费的 Cloudflare Worker，并把地址写进 js/config.js。接上之前，不能建立可以分享的页面。",
       }),
+      homeHint(),
     );
     return;
   }
@@ -133,6 +142,7 @@ async function renderHome(main) {
   );
   if (!online) {
     main.append(message("暂时连不上保存服务。如果站长还没部署，请先看仓库说明里的步骤。"));
+    main.append(homeHint());
     return;
   }
   const status = el("div");
@@ -144,7 +154,10 @@ async function renderHome(main) {
   const button = el("button", { class: "btn btn-primary", type: "submit", id: "create-page", text: "建立页面" });
   const form = el("form", { class: "panel" }, [
     field("页面名称", name),
-    el("p", { class: "hint", text: "建立之后会给你一把编辑密钥。请把它抄在自己的本子上。分享链接里没有这把密钥。" }),
+    el("p", {
+      class: "hint key-soon",
+      text: "建立之后会给你一把编辑密钥，只完整显示一次。请抄在本子上，或截屏保存。分享链接里没有这把密钥。",
+    }),
     el("div", { class: "actions" }, [button]),
     status,
   ]);
@@ -169,7 +182,7 @@ async function renderHome(main) {
       setBusy(button, false, "建立页面");
     }
   });
-  main.append(form);
+  main.append(form, homeHint());
   const known = Object.entries(readStore().names);
   if (known.length) {
     const list = el("ol");
@@ -258,9 +271,15 @@ function shareButton(id, entryId) {
 function keyReveal(pageId) {
   const token = sessionStorage.getItem(REVEAL_PREFIX + pageId);
   if (!token) return null;
-  const box = el("div", { class: "notice", id: "key-reveal" });
+  const box = el("div", { class: "notice key-reveal", id: "key-reveal" });
   box.append(
-    el("p", { text: "编辑密钥只在这里完整显示一次。请抄在自己的本子上。这台浏览器已经记住它；换了浏览器或清掉网站数据之后，要靠抄下来的密钥才能继续修改。分享链接里没有这把密钥。" }),
+    el("p", {
+      class: "key-alert",
+      text: "请把这把密钥抄在本子上，或者截屏保存。",
+    }),
+    el("p", {
+      text: "编辑密钥只在这里完整显示一次。这台浏览器已经记住它；换了浏览器或清掉网站数据之后，要靠抄下来或截屏里的密钥才能继续修改。分享链接里没有这把密钥。",
+    }),
     el("p", { class: "token", id: "edit-token", text: token }),
   );
   const copy = el("button", { class: "btn btn-quiet", type: "button", text: "复制密钥" });
@@ -268,7 +287,7 @@ function keyReveal(pageId) {
     const ok = await copyText(token);
     copy.textContent = ok ? "已复制" : "请手动抄下上面的密钥";
   });
-  const done = el("button", { class: "btn btn-primary", type: "button", text: "我已抄下密钥" });
+  const done = el("button", { class: "btn btn-primary", type: "button", text: "我已抄下或截好屏" });
   done.addEventListener("click", () => {
     sessionStorage.removeItem(REVEAL_PREFIX + pageId);
     box.remove();
@@ -614,6 +633,7 @@ async function renderPage(main, id, mode) {
       el("header", { class: "hero" }, [el("h1", { text: "这一页打不开" })]),
       message(error.message || "没有找到这个页面。"),
       el("p", {}, [el("a", { href: "p.html", text: "建立自己的页面" })]),
+      homeHint(),
     );
     return;
   }
@@ -628,6 +648,7 @@ async function renderPage(main, id, mode) {
   main.append(header);
   const reveal = keyReveal(page.id);
   if (reveal && page.canEdit) main.append(reveal);
+  main.append(homeHint());
   main.append(el("div", { class: "actions" }, [shareButton(page.id), ownerBar(page, token)]));
   if (page.tokenStatus === "bad") main.append(message("这台设备上保存的编辑密钥不对。可以在下面重新填入。"));
 
@@ -655,7 +676,11 @@ async function renderPage(main, id, mode) {
     }
     const view = el("div", { id: "entry-view" }, [renderEntry(entry)]);
     main.append(view);
-    const actions = [shareButton(page.id, entry.id), el("a", { href: `p.html?id=${encodeURIComponent(page.id)}`, text: "返回这一页" })];
+    const actions = [
+      shareButton(page.id, entry.id),
+      el("a", { href: `p.html?id=${encodeURIComponent(page.id)}`, text: "返回这一页" }),
+      el("a", { href: "index.html", text: "返回首页" }),
+    ];
     if (page.canEdit) {
       actions.push(el("a", { href: `p.html?id=${encodeURIComponent(page.id)}&e=${encodeURIComponent(entry.id)}&edit=1`, text: "修改" }));
       const remove = el("button", { class: "btn btn-danger", type: "button", id: "delete-entry", text: "删除这则" });
