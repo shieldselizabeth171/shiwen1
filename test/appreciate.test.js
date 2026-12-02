@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_COMPLETION_TOKENS, parseModelResult } from "../worker/src/appreciate.js";
+import { APPRECIATE_SYSTEM, MAX_COMPLETION_TOKENS, parseModelResult } from "../worker/src/appreciate.js";
 
 test("reads fenced JSON, Chinese keys, and quoted arrays", () => {
   const draft = parseModelResult({
@@ -38,6 +38,20 @@ test("accepts a JSON-mode object and ignores a copied full text", () => {
   assert.equal(draft.core, "把判断落到谁来负责。");
   assert.equal(draft.body, undefined);
   assert.match(draft.deep.era, /请自己核对/);
+});
+
+test("system prompt carries the writing method and not the sample essay", () => {
+  assert.match(APPRECIATE_SYSTEM, /反常识或容易被忽略的转折/);
+  assert.match(APPRECIATE_SYSTEM, /4 到 6 条/);
+  assert.match(APPRECIATE_SYSTEM, /不要自己编一句再标成原文/);
+  assert.match(APPRECIATE_SYSTEM, /不要编造北京高考/);
+  assert.match(APPRECIATE_SYSTEM, /概念界定段/);
+  assert.match(APPRECIATE_SYSTEM, /不要写成新闻综述/);
+  assert.match(APPRECIATE_SYSTEM, /拆概念、理关系、由小到大、正反破误、因果追问/);
+  assert.match(APPRECIATE_SYSTEM, /你有没有过/);
+  assert.equal(APPRECIATE_SYSTEM.includes("罗博深"), false);
+  assert.equal(APPRECIATE_SYSTEM.includes("数字消防员"), false);
+  assert.equal(APPRECIATE_SYSTEM.includes("寒冬里扫雪"), false);
 });
 
 test("output cap matches the free-tier ceiling used in the notes", () => {
