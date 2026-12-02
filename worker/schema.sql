@@ -38,3 +38,9 @@ CREATE TABLE IF NOT EXISTS appreciate_jobs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_page ON appreciate_jobs(page_id, created_at);
+
+CREATE TABLE IF NOT EXISTS page_passwords (
+  password_hash TEXT PRIMARY KEY,
+  page_id TEXT NOT NULL UNIQUE,
+  key_wrap TEXT NOT NULL
+);

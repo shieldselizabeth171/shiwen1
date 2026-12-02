@@ -151,12 +151,17 @@ async function renderHome(main) {
   name.maxLength = 40;
   name.required = true;
   name.placeholder = "例如：小满的时文笔记";
+  const password = el("input", { type: "password", name: "password", autocomplete: "new-password" });
+  password.id = "page-password";
+  password.maxLength = 40;
+  password.required = true;
   const button = el("button", { class: "btn btn-primary", type: "submit", id: "create-page", text: "建立页面" });
   const form = el("form", { class: "panel" }, [
     field("页面名称", name),
+    field("编辑密码", password),
     el("p", {
       class: "hint key-soon",
-      text: "建立之后会给你一把编辑密钥，只完整显示一次。请抄在本子上，或截屏保存。分享链接里没有这把密钥。",
+      text: "请自己设一个编辑密码，至少 6 个字。不要用太简单的，比如纯数字或和页面名称一样。这个密码不能和别人重复。分享链接里没有它。",
     }),
     el("div", { class: "actions" }, [button]),
     status,
@@ -165,17 +170,21 @@ async function renderHome(main) {
     event.preventDefault();
     status.replaceChildren();
     let pageName = "";
+    const pagePassword = password.value.trim();
     try {
       pageName = cleanName(name.value);
     } catch (error) {
       status.append(message(error.message));
       return;
     }
+    if ([...pagePassword].length < 6) {
+      status.append(message("编辑密码至少要 6 个字。"));
+      return;
+    }
     setBusy(button, true, "正在建立…");
     try {
-      const created = await api.createPage(pageName);
-      remember(created.id, created.name, created.editToken);
-      sessionStorage.setItem(REVEAL_PREFIX + created.id, created.editToken);
+      const created = await api.createPage(pageName, pagePassword);
+      remember(created.id, created.name, pagePassword);
       location.href = pageHref(created.id);
     } catch (error) {
       status.append(message(error.message || "没有建立成功。"));
@@ -219,25 +228,25 @@ function ownerBar(page, token) {
     const details = el("details", {}, [
       el("summary", { text: "我是建立者，要在这台设备上编辑" }),
     ]);
-    const input = textInput("key");
+    const input = el("input", { type: "password", name: "key", autocomplete: "current-password" });
     input.id = "restore-key";
-    input.placeholder = "把编辑密钥贴在这里";
+    input.placeholder = "填入建立时设的密码。以前的长密钥也可以";
     const button = el("button", { class: "btn btn-quiet", type: "submit", id: "restore-button", text: "恢复编辑" });
     const status = el("div");
-    const form = el("form", {}, [field("编辑密钥", input), button, status]);
+    const form = el("form", {}, [field("编辑密码", input), button, status]);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       status.replaceChildren();
       const key = input.value.trim();
       if (!key) {
-        status.append(message("请先填入编辑密钥。"));
+        status.append(message("请先填入编辑密码。"));
         return;
       }
       setBusy(button, true, "正在核对…");
       try {
         const result = await api.getPage(page.id, key);
         if (!result.page.canEdit) {
-          status.append(message("这把密钥不对，页面没有改动。"));
+          status.append(message("密码不对，页面没有改动。"));
           setBusy(button, false, "恢复编辑");
           return;
         }
@@ -791,7 +800,7 @@ async function renderPage(main, id, mode) {
   if (reveal && page.canEdit) main.append(reveal);
   main.append(homeHint());
   main.append(el("div", { class: "actions" }, [shareButton(page.id), ownerBar(page, token)]));
-  if (page.tokenStatus === "bad") main.append(message("这台设备上保存的编辑密钥不对。可以在下面重新填入。"));
+  if (page.tokenStatus === "bad") main.append(message("这台设备上保存的编辑密码不对。可以在下面重新填入。"));
 
   if ((mode.creating || mode.editing) && !page.canEdit) {
     main.append(message("只有建立这个页面的人可以添加或修改。"));

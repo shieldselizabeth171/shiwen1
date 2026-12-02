@@ -2,19 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { handle } from "../worker/src/handle.js";
 import { createMemoryDb } from "../worker/src/memory.js";
+import { sha256hex } from "../worker/src/security.js";
 
 function call(db, path, { method = "GET", token = "", body, ip = "203.0.113.8", ai, grok } = {}) {
+  let payload = body;
+  if (method === "POST" && path === "/v1/pages" && payload && payload.name && payload.password === undefined) {
+    payload = { ...payload, password: `pw-${payload.name}` };
+  }
   return handle(
     new Request(`http://local${path}`, {
       method,
       headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${encodeURIComponent(token)}` } : {}),
+        ...(payload !== undefined ? { "Content-Type": "application/json" } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: payload !== undefined ? JSON.stringify(payload) : undefined,
     }),
     { db, ip, allowPrivate: false, ai, grok },
   );
+}
+
+function pageSecret(name) {
+  return `pw-${name}`;
 }
 
 async function json(response) {
@@ -32,8 +41,10 @@ test("only the owner can write, and the share response hides the key", async () 
   const db = createMemoryDb();
   const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "小满的笔记" } }));
   assert.equal(created.status, 200);
-  const { id, editToken } = created.data;
-  assert.ok(editToken);
+  const { id, name } = created.data;
+  const editToken = pageSecret(name);
+  assert.equal(created.data.editToken, undefined);
+  assert.equal(JSON.stringify(created.data).includes(editToken), false);
 
   const hidden = await json(await call(db, `/v1/pages/${id}`));
   assert.equal(hidden.data.page.canEdit, false);
@@ -59,7 +70,7 @@ test("only the owner can write, and the share response hides the key", async () 
   const crossed = await json(
     await call(db, `/v1/pages/${id}/entries/${saved.data.entry.id}`, {
       method: "DELETE",
-      token: other.data.editToken,
+      token: pageSecret(other.data.name),
     }),
   );
   assert.equal(crossed.status, 403);
@@ -79,7 +90,7 @@ test("only the owner can write, and the share response hides the key", async () 
 test("refuses private and redirected targets", async () => {
   const db = createMemoryDb();
   const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "读取试验" } }));
-  const token = created.data.editToken;
+  const token = pageSecret(created.data.name);
   const id = created.data.id;
   const original = globalThis.fetch;
   let calls = 0;
@@ -119,7 +130,7 @@ test("returns fetched html bytes only to the owner", async () => {
   try {
     const response = await call(db, "/v1/fetch", {
       method: "POST",
-      token: created.data.editToken,
+      token: pageSecret(created.data.name),
       body: { pageId: created.data.id, url: "https://example.com/story" },
     });
     assert.equal(response.status, 200);
@@ -150,7 +161,8 @@ function aiOf(payload, capture) {
 test("auto appreciation stays in the response until the owner saves", async () => {
   const db = createMemoryDb();
   const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "赏析试验" } }));
-  const { id, editToken } = created.data;
+  const { id } = created.data;
+  const editToken = pageSecret(created.data.name);
   const capture = {};
   const ai = aiOf(
     {
@@ -203,7 +215,8 @@ test("auto appreciation stays in the response until the owner saves", async () =
 test("appreciation failure stays in Chinese and does not remove manual use", async () => {
   const db = createMemoryDb();
   const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "失败试验" } }));
-  const { id, editToken } = created.data;
+  const { id } = created.data;
+  const editToken = pageSecret(created.data.name);
   const missing = await json(
     await call(db, "/v1/appreciate", { method: "POST", token: editToken, body: { pageId: id, text: article } }),
   );
@@ -238,7 +251,8 @@ test("appreciation failure stays in Chinese and does not remove manual use", asy
 test("short text does not spend the daily appreciation count", async () => {
   const db = createMemoryDb();
   const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "次数试验" } }));
-  const { id, editToken } = created.data;
+  const { id } = created.data;
+  const editToken = pageSecret(created.data.name);
   let calls = 0;
   const ai = {
     async run() {
@@ -269,7 +283,8 @@ test("short text does not spend the daily appreciation count", async () => {
 test("Grok path waits for a write-back and does not invent a draft", async () => {
   const db = createMemoryDb();
   const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "助手试验" } }));
-  const { id, editToken } = created.data;
+  const { id } = created.data;
+  const editToken = pageSecret(created.data.name);
   const health = await json(await call(db, "/v1/health"));
   assert.equal(health.data.grok, false);
   const closed = await json(
@@ -347,4 +362,36 @@ test("Grok path waits for a write-back and does not invent a draft", async () =>
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test("a password unlocks the hidden edit key, and a duplicate password creates nothing", async () => {
+  const db = createMemoryDb();
+  const password = "north-star";
+  const first = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "甲页", password } }));
+  assert.equal(first.status, 200);
+  assert.equal(first.data.editToken, undefined);
+  assert.equal(JSON.stringify(first.data).includes(password), false);
+  assert.equal(JSON.stringify(db.snapshot()).includes(password), false);
+  const opened = await json(await call(db, `/v1/pages/${first.data.id}`, { token: password }));
+  assert.equal(opened.data.page.canEdit, true);
+
+  const duplicate = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "乙页", password } }));
+  assert.equal(duplicate.status, 409);
+  assert.match(duplicate.data.error, /已经有人用了/);
+  assert.equal(duplicate.data.id, undefined);
+
+  const short = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "丙页", password: "12345" } }));
+  assert.equal(short.status, 400);
+  assert.match(short.data.error, /至少要 6/);
+});
+
+test("an older page still accepts its original random edit key", async () => {
+  const db = createMemoryDb();
+  const id = crypto.randomUUID();
+  const token = "legacy-edit-token-0123456789abcd";
+  await db.createPage({ id, name: "旧页", tokenHash: await sha256hex(token), now: new Date().toISOString() });
+  const opened = await json(await call(db, `/v1/pages/${id}`, { token }));
+  assert.equal(opened.data.page.canEdit, true);
+  const denied = await json(await call(db, `/v1/pages/${id}`, { token: "not-the-legacy-key-value" }));
+  assert.equal(denied.data.page.canEdit, false);
 });

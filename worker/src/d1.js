@@ -21,11 +21,42 @@ function rowToEntry(row) {
 
 export function createD1(db) {
   return {
-    async createPage({ id, name, tokenHash, now }) {
-      await db
-        .prepare("INSERT INTO pages (id, name, token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
-        .bind(id, name, tokenHash, now, now)
-        .run();
+    async createPage({ id, name, tokenHash, now, passwordHash, keyWrap }) {
+      const statements = [
+        db
+          .prepare("INSERT INTO pages (id, name, token_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(id, name, tokenHash, now, now),
+      ];
+      if (passwordHash) {
+        statements.push(
+          db
+            .prepare("INSERT INTO page_passwords (password_hash, page_id, key_wrap) VALUES (?, ?, ?)")
+            .bind(passwordHash, id, keyWrap),
+        );
+      }
+      await db.batch(statements);
+    },
+    async passwordTaken(passwordHash) {
+      try {
+        const row = await db.prepare("SELECT page_id FROM page_passwords WHERE password_hash = ?").bind(passwordHash).first();
+        return Boolean(row);
+      } catch (error) {
+        if (/no such table/i.test(String(error && error.message))) return false;
+        throw error;
+      }
+    },
+    async getPagePassword(pageId) {
+      try {
+        const row = await db
+          .prepare("SELECT password_hash, key_wrap FROM page_passwords WHERE page_id = ?")
+          .bind(pageId)
+          .first();
+        if (!row) return null;
+        return { passwordHash: row.password_hash, keyWrap: row.key_wrap };
+      } catch (error) {
+        if (/no such table/i.test(String(error && error.message))) return null;
+        throw error;
+      }
     },
     async getPage(id) {
       const row = await db
@@ -45,6 +76,11 @@ export function createD1(db) {
       await db.prepare("DELETE FROM entries WHERE page_id = ?").bind(id).run();
       try {
         await db.prepare("DELETE FROM appreciate_jobs WHERE page_id = ?").bind(id).run();
+      } catch (error) {
+        if (!/no such table/i.test(String(error && error.message))) throw error;
+      }
+      try {
+        await db.prepare("DELETE FROM page_passwords WHERE page_id = ?").bind(id).run();
       } catch (error) {
         if (!/no such table/i.test(String(error && error.message))) throw error;
       }

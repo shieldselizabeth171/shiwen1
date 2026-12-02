@@ -33,6 +33,18 @@ function limited(value, max, label) {
   return text;
 }
 
+export const PASSWORD_MIN = 6;
+export const PASSWORD_MAX = 40;
+
+export function cleanPassword(password) {
+  const text = asText(password).replace(/[\u0000-\u001f]/g, "").trim();
+  const length = [...text].length;
+  if (!text) throw new PublicError("请设置一个编辑密码。");
+  if (length < PASSWORD_MIN) throw new PublicError("编辑密码至少要 6 个字。");
+  if (length > PASSWORD_MAX) throw new PublicError("编辑密码请控制在 40 个字以内。");
+  return text;
+}
+
 export function cleanName(name) {
   const text = asText(name).replace(/[\u0000-\u001f]/g, "").trim();
   if (!text) throw new PublicError("请给这个页面起个名字。");

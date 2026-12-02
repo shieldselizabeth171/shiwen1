@@ -14,7 +14,7 @@ async function request(path, { method = "GET", token = "", json, raw = false } =
   const base = apiBase();
   if (!base) throw new ApiError("个人页面的保存服务还没有接上。", 0);
   const headers = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) headers.Authorization = `Bearer ${encodeURIComponent(token)}`;
   let body;
   if (json !== undefined) {
     headers["Content-Type"] = "application/json";
@@ -37,7 +37,7 @@ async function request(path, { method = "GET", token = "", json, raw = false } =
 
 export const api = {
   health: () => request("/v1/health"),
-  createPage: (name) => request("/v1/pages", { method: "POST", json: { name } }),
+  createPage: (name, password) => request("/v1/pages", { method: "POST", json: { name, password } }),
   getPage: (id, token) => request(`/v1/pages/${encodeURIComponent(id)}`, { token }),
   renamePage: (id, token, name) => request(`/v1/pages/${encodeURIComponent(id)}`, { method: "PATCH", token, json: { name } }),
   deletePage: (id, token) => request(`/v1/pages/${encodeURIComponent(id)}`, { method: "DELETE", token }),

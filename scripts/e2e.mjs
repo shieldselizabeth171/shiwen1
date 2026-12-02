@@ -190,11 +190,11 @@ try {
   await page.goto(`${origin}/p.html`);
   await page.waitForSelector("#page-name");
   await page.type("#page-name", "小满的私人笔记");
+  await page.type("#page-password", "xiaoman-note");
   await page.click("#create-page");
-  await page.waitForSelector("#edit-token");
   await page.waitForSelector("#add-entry");
-  const token = await page.$eval("#edit-token", (node) => node.textContent.trim());
-  if (page.url().includes(token) || page.url().includes("edit=")) throw new Error(`share url leaked a key: ${page.url()}`);
+  if (await page.$("#edit-token")) throw new Error("the edit key was shown");
+  if (page.url().includes("xiaoman-note") || page.url().includes("edit=")) throw new Error(`share url leaked a secret: ${page.url()}`);
 
   await page.click("#add-entry");
   await page.waitForSelector("#paste-text");
@@ -243,7 +243,7 @@ try {
   await guest.click("summary");
   await guest.type("#restore-key", "this-is-not-the-real-edit-key");
   await guest.click("#restore-button");
-  await guest.waitForFunction(() => document.body.innerText.includes("这把密钥不对"));
+  await guest.waitForFunction(() => document.body.innerText.includes("密码不对"));
   if (await guest.$("#save-entry")) throw new Error("wrong key opened the editor");
   await guest.screenshot({ path: `${shots}/personal-readonly.png`, fullPage: true });
 
