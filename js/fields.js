@@ -148,6 +148,38 @@ function joinNote(current, extra) {
   return `${current}\n${extra}`;
 }
 
+const AUTO_NOTE = "栏目由自动赏析生成，请核对可背句是否出自原文，改完再保存。";
+
+export function applyAppreciation(base, generated) {
+  const sourceIn = base?.source && typeof base.source === "object" ? base.source : {};
+  const deepIn = generated?.deep && typeof generated.deep === "object" ? generated.deep : {};
+  const generatedTitle = String(generated?.title || "").trim();
+  let title = String(base?.title || "").trim();
+  if ((base?.replaceTitle || !title) && generatedTitle) title = generatedTitle;
+  const deep = {};
+  for (const key of DEEP_KEYS) deep[key] = String(deepIn[key] || "").trim();
+  return {
+    title,
+    badge: base?.badge || "own",
+    compiledAt: base?.compiledAt || "",
+    groupLabel: base?.groupLabel || "",
+    core: String(generated?.core || "").trim(),
+    points: String(generated?.points || "").trim(),
+    quotes: String(generated?.quotes || "").trim(),
+    writingTips: String(generated?.writingTips || "").trim(),
+    howToUse: String(generated?.howToUse || "").trim(),
+    body: "",
+    source: {
+      media: sourceIn.media || "",
+      date: sourceIn.date || "",
+      author: sourceIn.author || "",
+      url: sourceIn.url || "",
+      note: joinNote(String(sourceIn.note || "").trim(), AUTO_NOTE),
+    },
+    deep,
+  };
+}
+
 function looseDraft(draft, source, extras) {
   const lines = source.split("\n");
   let index = 0;

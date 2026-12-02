@@ -1,7 +1,7 @@
 import { api, apiBase, ApiError } from "./api.js";
 import { el } from "./dom.js";
-import { draftFromFetched, draftFromUpload } from "./files.js";
-import { textToDraft } from "./fields.js";
+import { preparedFetched, preparedUpload } from "./files.js";
+import { applyAppreciation, emptyDraft, textToDraft } from "./fields.js";
 import { renderEntry } from "./render.js";
 import { cleanName, PublicError, validateEntry } from "../worker/src/validate.js";
 
@@ -151,12 +151,17 @@ async function renderHome(main) {
   name.maxLength = 40;
   name.required = true;
   name.placeholder = "例如：小满的时文笔记";
+  const password = el("input", { type: "password", name: "password", autocomplete: "new-password" });
+  password.id = "page-password";
+  password.maxLength = 40;
+  password.required = true;
   const button = el("button", { class: "btn btn-primary", type: "submit", id: "create-page", text: "建立页面" });
   const form = el("form", { class: "panel" }, [
     field("页面名称", name),
+    field("编辑密码", password),
     el("p", {
       class: "hint key-soon",
-      text: "建立之后会给你一把编辑密钥，只完整显示一次。请抄在本子上，或截屏保存。分享链接里没有这把密钥。",
+      text: "请自己设一个编辑密码，至少 6 个字。不要用太简单的，比如纯数字或和页面名称一样。这个密码不能和别人重复。分享链接里没有它。",
     }),
     el("div", { class: "actions" }, [button]),
     status,
@@ -165,17 +170,21 @@ async function renderHome(main) {
     event.preventDefault();
     status.replaceChildren();
     let pageName = "";
+    const pagePassword = password.value.trim();
     try {
       pageName = cleanName(name.value);
     } catch (error) {
       status.append(message(error.message));
       return;
     }
+    if ([...pagePassword].length < 6) {
+      status.append(message("编辑密码至少要 6 个字。"));
+      return;
+    }
     setBusy(button, true, "正在建立…");
     try {
-      const created = await api.createPage(pageName);
-      remember(created.id, created.name, created.editToken);
-      sessionStorage.setItem(REVEAL_PREFIX + created.id, created.editToken);
+      const created = await api.createPage(pageName, pagePassword);
+      remember(created.id, created.name, pagePassword);
       location.href = pageHref(created.id);
     } catch (error) {
       status.append(message(error.message || "没有建立成功。"));
@@ -219,25 +228,25 @@ function ownerBar(page, token) {
     const details = el("details", {}, [
       el("summary", { text: "我是建立者，要在这台设备上编辑" }),
     ]);
-    const input = textInput("key");
+    const input = el("input", { type: "password", name: "key", autocomplete: "current-password" });
     input.id = "restore-key";
-    input.placeholder = "把编辑密钥贴在这里";
+    input.placeholder = "填入建立时设的密码。以前的长密钥也可以";
     const button = el("button", { class: "btn btn-quiet", type: "submit", id: "restore-button", text: "恢复编辑" });
     const status = el("div");
-    const form = el("form", {}, [field("编辑密钥", input), button, status]);
+    const form = el("form", {}, [field("编辑密码", input), button, status]);
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       status.replaceChildren();
       const key = input.value.trim();
       if (!key) {
-        status.append(message("请先填入编辑密钥。"));
+        status.append(message("请先填入编辑密码。"));
         return;
       }
       setBusy(button, true, "正在核对…");
       try {
         const result = await api.getPage(page.id, key);
         if (!result.page.canEdit) {
-          status.append(message("这把密钥不对，页面没有改动。"));
+          status.append(message("密码不对，页面没有改动。"));
           setBusy(button, false, "恢复编辑");
           return;
         }
@@ -415,6 +424,9 @@ function applyDraft(form, draft) {
   form.querySelector("[name=groupLabel]").value = draft.groupLabel || "";
   for (const [key] of MAIN_FIELDS) form.querySelector(`[name=${key}]`).value = draft[key] || "";
   for (const [key] of DEEP_FIELDS) form.querySelector(`[name=deep_${key}]`).value = draft.deep?.[key] || "";
+  const hasDeep = DEEP_FIELDS.some(([key]) => String(draft.deep?.[key] || "").trim());
+  const details = form.querySelector("details");
+  if (details && hasDeep) details.open = true;
 }
 
 function renderEditor(main, page, token, existing) {
@@ -502,6 +514,143 @@ function renderEditor(main, page, token, existing) {
 
   if (existing) return { showDraft };
 
+  let article = null;
+  const readSummary = el("p", { class: "hint", id: "read-summary" });
+  const readyStatus = el("div", { id: "appreciate-status" });
+  const autoButton = el("button", { class: "btn btn-primary", type: "button", id: "auto-appreciate", text: "启明" });
+  const grokButton = el("button", { class: "btn btn-primary", type: "button", id: "grok-appreciate", text: "北辰" });
+  const manualButton = el("button", { class: "btn btn-quiet", type: "button", id: "arrange-manual", text: "按小标题整理" });
+  const grokHint = el("p", {
+    class: "hint",
+    id: "grok-hint",
+    text: "北辰还没有接上。站长还没在保存服务里配好 webhook 和写回密钥，这一路现在不能把赏析送回网页。请先用启明，或按小标题整理。",
+  });
+  grokButton.disabled = true;
+  const ready = el("div", { id: "read-ready", hidden: true }, [
+    el("h3", { text: "文章已经读到" }),
+    readSummary,
+    el("div", { class: "ai-choices" }, [
+      el("div", { class: "ai-choice" }, [
+        autoButton,
+        el("p", {
+          class: "hint",
+          text: "由站内模型撰写。速度较快，深度不及北辰。",
+        }),
+      ]),
+      el("div", { class: "ai-choice" }, [
+        grokButton,
+        grokHint,
+      ]),
+    ]),
+    el("div", { class: "actions" }, [manualButton]),
+    readyStatus,
+  ]);
+  const grokConnectedHint = "由「文章视频分析」撰写。赏析更为深入，完成较慢，使用站长的 Grok Bot 用量。";
+  api.health().then((data) => {
+    if (data && data.grok) {
+      grokButton.disabled = false;
+      grokHint.textContent = grokConnectedHint;
+    }
+  }).catch(() => {});
+
+  function stage(text, extras) {
+    article = { text: String(text || "").trim(), extras };
+    const count = [...article.text].length;
+    const title = extras.title ? `标题先记成「${extras.title}」。` : "";
+    readSummary.textContent = `已经读到约 ${count} 字。${title}请选择下面一种整理方式。`;
+    ready.hidden = false;
+    readyStatus.replaceChildren();
+    ready.scrollIntoView({ block: "nearest" });
+  }
+
+  function runManual() {
+    if (!article) return;
+    readyStatus.replaceChildren();
+    showDraft(
+      textToDraft(article.text, article.extras),
+      "已经按文中小标题整理。没有这些小标题时，原文会留在「正文」里。可以继续改，再保存。",
+    );
+  }
+
+  function setChoiceBusy(busy) {
+  autoButton.disabled = busy;
+  manualButton.disabled = busy;
+  if (grokHint.textContent === grokConnectedHint) grokButton.disabled = busy;
+}
+
+function showAppreciation(draft, note) {
+  const base = emptyDraft(article.extras);
+  base.replaceTitle = Boolean(article.extras.replaceTitle);
+  showDraft(applyAppreciation(base, draft), note);
+}
+
+async function runAuto() {
+    if (!article) return;
+    readyStatus.replaceChildren();
+    if ([...article.text].length < 80) {
+      readyStatus.append(message("这篇太短，赏析写不起来。请换一篇完整的文章，或改用按小标题整理。"));
+      return;
+    }
+    setChoiceBusy(true);
+    setBusy(autoButton, true, "正在赏析…");
+    try {
+      const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
+      const result = await api.appreciate(page.id, token, article.text, titleHint, "workers");
+      if (!result.draft || !result.draft.core) {
+        throw new Error("启明没有写成。请再试一次，或改用按小标题整理。");
+      }
+      showAppreciation(result.draft, "启明已经写好。请改一改，核对可背句是不是原文，再保存。现在还没有保存。");
+    } catch (error) {
+      readyStatus.append(message(error.message || "启明没有写成。你仍可以按小标题整理。"));
+    } finally {
+      setBusy(autoButton, false, "启明");
+      setChoiceBusy(false);
+    }
+  }
+
+  async function pollGrok(jobId) {
+    const started = Date.now();
+    while (Date.now() - started < 6 * 60 * 1000) {
+      const job = await api.appreciateJob(page.id, token, jobId);
+      if (job.status === "done" && job.draft && job.draft.core) return job.draft;
+      if (job.status === "failed") throw new Error(job.error || "北辰没有把赏析写回网页。");
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+    }
+    throw new Error("等了几分钟，网页还没收到写回。如果助手只把结果留在聊天里，这个页面收不到。你可以过一会儿再看，或改用启明。");
+  }
+
+  async function runGrok() {
+    if (!article) return;
+    readyStatus.replaceChildren();
+    if ([...article.text].length < 80) {
+      readyStatus.append(message("这篇太短，赏析写不起来。请换一篇完整的文章，或改用按小标题整理。"));
+      return;
+    }
+    setChoiceBusy(true);
+    setBusy(grokButton, true, "正在等助手…");
+    readyStatus.append(message("已经交给北辰。要等它写完并写回这个网页。现在还没有保存。", "ok"));
+    try {
+      const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
+      const started = await api.appreciate(page.id, token, article.text, titleHint, "grok");
+      if (!started.jobId) throw new Error("北辰没有开始。");
+      const draft = await pollGrok(started.jobId);
+      showAppreciation(draft, "北辰已经写回。请改一改，核对可背句是不是原文，再保存。现在还没有保存。");
+    } catch (error) {
+      readyStatus.append(message(error.message || "北辰没有把赏析送回网页。你可以改用启明，或按小标题整理。"));
+    } finally {
+      setBusy(grokButton, false, "北辰");
+      setChoiceBusy(false);
+    }
+  }
+
+  autoButton.addEventListener("click", () => {
+    runAuto();
+  });
+  grokButton.addEventListener("click", () => {
+    runGrok();
+  });
+  manualButton.addEventListener("click", runManual);
+
   const fileStatus = el("div");
   const fileInput = el("input", { type: "file", id: "file-input", accept: ".md,.markdown,.txt,.pdf,.doc,.docx,text/plain,application/pdf" });
   const drop = el("div", { class: "drop" }, [
@@ -512,9 +661,9 @@ function renderEditor(main, page, token, existing) {
     fileStatus.replaceChildren();
     if (!file) return;
     try {
-      const draft = await draftFromUpload(file);
-      showDraft(draft, "已经从文档里读出文字。请对一下是不是全文，改完再保存。");
-      main.querySelector("#preview-heading").hidden = false;
+      const loaded = await preparedUpload(file);
+      stage(loaded.text, loaded.extras);
+      fileStatus.append(message("已经从文档里读出文字。请对一下是不是全文，再选择怎么整理。", "ok"));
     } catch (error) {
       fileStatus.append(message(error.message || "这份文档没有读出来。"));
     }
@@ -548,9 +697,9 @@ function renderEditor(main, page, token, existing) {
       const finalUrl = response.headers.get("X-Final-Url") || url;
       const contentType = response.headers.get("X-Upstream-Content-Type") || "";
       const bytes = new Uint8Array(await response.arrayBuffer());
-      const draft = await draftFromFetched({ kind, bytes, finalUrl, contentType });
-      showDraft(draft, "已经读到全文。请对一下内容，改完再保存。");
-      main.querySelector("#preview-heading").hidden = false;
+      const loaded = await preparedFetched({ kind, bytes, finalUrl, contentType });
+      stage(loaded.text, loaded.extras);
+      urlStatus.append(message("已经读到全文。请对一下内容，再选择怎么整理。", "ok"));
     } catch (error) {
       const text = error instanceof ApiError ? error.message : error.message;
       urlStatus.append(message(text || "没有读到全文。请改用上传文档，或把正文直接粘贴过来。"));
@@ -561,17 +710,17 @@ function renderEditor(main, page, token, existing) {
 
   const paste = area("paste", "", 12);
   paste.id = "paste-text";
-  paste.placeholder = "在这里粘贴或打字。如果文中有「核心观点」「叙述要点」这样的小标题，会自动分到对应栏目。";
-  const arrange = el("button", { class: "btn btn-primary", type: "button", id: "arrange-paste", text: "整理成赏析" });
+  paste.placeholder = "在这里粘贴或打字。读入之后可以选择自动赏析，或按文中已有小标题整理。";
+  const usePaste = el("button", { class: "btn btn-primary", type: "button", id: "use-paste", text: "使用这段文字" });
   const pasteStatus = el("div");
-  arrange.addEventListener("click", () => {
+  usePaste.addEventListener("click", () => {
     pasteStatus.replaceChildren();
     const raw = paste.value.trim();
     if ([...raw].length < 10) {
       pasteStatus.append(message("请先粘贴或写下正文。"));
       return;
     }
-    showDraft(textToDraft(raw, { badge: "own", note: "直接写下的文字。" }), "已经按赏析栏目整理。可以继续改，再保存。");
+    stage(raw, { badge: "own", note: "直接写下的文字。" });
   });
 
   const panels = {
@@ -583,9 +732,9 @@ function renderEditor(main, page, token, existing) {
       urlStatus,
     ]),
     paste: el("div", { role: "tabpanel", id: "panel-paste" }, [
-      el("p", { class: "hint", text: "把正文贴在这里，或直接打字。" }),
+      el("p", { class: "hint", text: "把正文贴在这里，或直接打字。点「使用这段文字」之后，再选择自动赏析或按小标题整理。" }),
       paste,
-      el("div", { class: "actions" }, [arrange]),
+      el("div", { class: "actions" }, [usePaste]),
       pasteStatus,
     ]),
   };
@@ -612,11 +761,12 @@ function renderEditor(main, page, token, existing) {
   selectTab("paste");
   const methods = el("section", { class: "panel", id: "methods" }, [
     el("h2", { text: "先放入文章" }),
-    el("p", { class: "hint", text: "三种方式任选一种。读出文字之后，会按本站的赏析版式排好，你再改一改保存。" }),
+    el("p", { class: "hint", text: "三种方式任选一种。读出文字之后，可以选择自动赏析，或按文中已有小标题整理。结果先给你改，不会自动保存。" }),
     tabs,
     panels.file,
     panels.url,
     panels.paste,
+    ready,
   ]);
   main.insertBefore(methods, composer);
   return { showDraft };
@@ -650,7 +800,7 @@ async function renderPage(main, id, mode) {
   if (reveal && page.canEdit) main.append(reveal);
   main.append(homeHint());
   main.append(el("div", { class: "actions" }, [shareButton(page.id), ownerBar(page, token)]));
-  if (page.tokenStatus === "bad") main.append(message("这台设备上保存的编辑密钥不对。可以在下面重新填入。"));
+  if (page.tokenStatus === "bad") main.append(message("这台设备上保存的编辑密码不对。可以在下面重新填入。"));
 
   if ((mode.creating || mode.editing) && !page.canEdit) {
     main.append(message("只有建立这个页面的人可以添加或修改。"));

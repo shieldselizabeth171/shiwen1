@@ -63,6 +63,50 @@ export async function sha256hex(text) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function bytesToB64(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function b64ToBytes(text) {
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+export async function passwordLookup(password) {
+  return sha256hex(`shiwen-password-v1:${password}`);
+}
+
+async function wrappingKey(password, salt) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`shiwen-wrap-v1:${bytesToB64(salt)}:${password}`),
+  );
+  return crypto.subtle.importKey("raw", digest, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+export async function wrapEditToken(password, editToken) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await wrappingKey(password, salt);
+  const cipher = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(editToken)),
+  );
+  return `${bytesToB64(salt)}.${bytesToB64(iv)}.${bytesToB64(cipher)}`;
+}
+
+export async function unwrapEditToken(password, wrapped) {
+  const [salt, iv, cipher] = String(wrapped || "").split(".");
+  if (!salt || !iv || !cipher) throw new Error("wrap");
+  const key = await wrappingKey(password, b64ToBytes(salt));
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToBytes(iv) }, key, b64ToBytes(cipher));
+  return new TextDecoder().decode(plain);
+}
+
 export function randomToken() {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);

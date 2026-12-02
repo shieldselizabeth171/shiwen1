@@ -2,6 +2,8 @@ export function createMemoryDb(initial = {}) {
   const pages = new Map(initial.pages || []);
   const entries = new Map(initial.entries || []);
   const usage = new Map(initial.usage || []);
+  const jobs = new Map(initial.jobs || []);
+  const passwords = new Map(initial.passwords || []);
 
   return {
     snapshot() {
@@ -9,10 +11,26 @@ export function createMemoryDb(initial = {}) {
         pages: [...pages],
         entries: [...entries],
         usage: [...usage],
+        jobs: [...jobs],
+        passwords: [...passwords],
       };
     },
-    async createPage({ id, name, tokenHash, now }) {
+    async createPage({ id, name, tokenHash, now, passwordHash, keyWrap }) {
+      if (passwordHash && passwords.has(passwordHash)) {
+        const error = new Error("UNIQUE constraint failed: page_passwords.password_hash");
+        throw error;
+      }
       pages.set(id, { id, name, tokenHash, createdAt: now, updatedAt: now });
+      if (passwordHash) passwords.set(passwordHash, { passwordHash, pageId: id, keyWrap });
+    },
+    async passwordTaken(passwordHash) {
+      return passwords.has(passwordHash);
+    },
+    async getPagePassword(pageId) {
+      for (const record of passwords.values()) {
+        if (record.pageId === pageId) return { ...record };
+      }
+      return null;
     },
     async getPage(id) {
       const page = pages.get(id);
@@ -29,6 +47,12 @@ export function createMemoryDb(initial = {}) {
       pages.delete(id);
       for (const [entryId, entry] of entries) {
         if (entry.pageId === id) entries.delete(entryId);
+      }
+      for (const [jobId, job] of jobs) {
+        if (job.pageId === id) jobs.delete(jobId);
+      }
+      for (const [passwordHash, record] of passwords) {
+        if (record.pageId === id) passwords.delete(passwordHash);
       }
     },
     async listEntries(pageId) {
@@ -62,6 +86,22 @@ export function createMemoryDb(initial = {}) {
       entries.delete(id);
       const page = pages.get(pageId);
       if (page) page.updatedAt = now;
+      return true;
+    },
+    async insertJob(job) {
+      jobs.set(job.id, { ...job, draft: job.draft || null });
+    },
+    async getJob(id) {
+      const job = jobs.get(id);
+      return job ? { ...job, draft: job.draft ? { ...job.draft, deep: { ...job.draft.deep } } : null } : null;
+    },
+    async finishJob(id, { status, error, draft, now }) {
+      const job = jobs.get(id);
+      if (!job) return false;
+      job.status = status;
+      job.error = error || "";
+      job.draft = draft || null;
+      job.updatedAt = now;
       return true;
     },
     async bumpUsage(day, kind, bucket) {
