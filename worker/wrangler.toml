@@ -1,0 +1,10 @@
+name = "shiwen-pages"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# 运行 npx wrangler d1 create shiwen-pages 之后，
+# 把 database_id 换成命令输出的那一串，再部署。
+[[d1_databases]]
+binding = "DB"
+database_name = "shiwen-pages"
+database_id = "00000000-0000-0000-0000-000000000000"
