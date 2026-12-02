@@ -508,18 +508,42 @@ function renderEditor(main, page, token, existing) {
   let article = null;
   const readSummary = el("p", { class: "hint", id: "read-summary" });
   const readyStatus = el("div", { id: "appreciate-status" });
-  const autoButton = el("button", { class: "btn btn-primary", type: "button", id: "auto-appreciate", text: "自动赏析" });
+  const autoButton = el("button", { class: "btn btn-primary", type: "button", id: "auto-appreciate", text: "用站内模型" });
+  const grokButton = el("button", { class: "btn btn-primary", type: "button", id: "grok-appreciate", text: "用文章视频分析" });
   const manualButton = el("button", { class: "btn btn-quiet", type: "button", id: "arrange-manual", text: "按小标题整理" });
+  const grokHint = el("p", {
+    class: "hint",
+    id: "grok-hint",
+    text: "文章视频分析还没有接上。站长还没在保存服务里配好 webhook 和写回密钥，这一路现在不能把赏析送回网页。请先用站内模型，或按小标题整理。",
+  });
+  grokButton.disabled = true;
   const ready = el("div", { id: "read-ready", hidden: true }, [
     el("h3", { text: "文章已经读到" }),
     readSummary,
-    el("p", {
-      class: "hint",
-      text: "自动赏析会按本站栏目写一版。额度用完或写失败时，仍可以按文中小标题整理。两种都先放进下面的编辑区，不会自动保存。",
-    }),
-    el("div", { class: "actions" }, [autoButton, manualButton]),
+    el("div", { class: "ai-choices" }, [
+      el("div", { class: "ai-choice" }, [
+        autoButton,
+        el("p", {
+          class: "hint",
+          text: "按主人的说法，这一路没有「文章视频分析」写得好，但会快一点。用的是网站上的免费模型。额度用完或写失败时，仍可换另一路，或按小标题整理。结果先出现在下面，不会自动保存。",
+        }),
+      ]),
+      el("div", { class: "ai-choice" }, [
+        grokButton,
+        grokHint,
+      ]),
+    ]),
+    el("div", { class: "actions" }, [manualButton]),
     readyStatus,
   ]);
+  const grokConnectedHint =
+    "把文章交给站长的 Grok Bot 助手「文章视频分析」。要等助手写完再送回这个网页，所以更慢。花的是站长的 Grok Bot 用量，别人点这一路也会用掉；每个页面每天 4 次，全站每天 8 次。写完后先出现在下面，不会自动保存。";
+  api.health().then((data) => {
+    if (data && data.grok) {
+      grokButton.disabled = false;
+      grokHint.textContent = grokConnectedHint;
+    }
+  }).catch(() => {});
 
   function stage(text, extras) {
     article = { text: String(text || "").trim(), extras };
@@ -540,37 +564,82 @@ function renderEditor(main, page, token, existing) {
     );
   }
 
-  async function runAuto() {
+  function setChoiceBusy(busy) {
+  autoButton.disabled = busy;
+  manualButton.disabled = busy;
+  if (grokHint.textContent === grokConnectedHint) grokButton.disabled = busy;
+}
+
+function showAppreciation(draft, note) {
+  const base = emptyDraft(article.extras);
+  base.replaceTitle = Boolean(article.extras.replaceTitle);
+  showDraft(applyAppreciation(base, draft), note);
+}
+
+async function runAuto() {
     if (!article) return;
     readyStatus.replaceChildren();
     if ([...article.text].length < 80) {
-      readyStatus.append(message("这篇太短，自动赏析写不起来。请换一篇完整的文章，或改用按小标题整理。"));
+      readyStatus.append(message("这篇太短，赏析写不起来。请换一篇完整的文章，或改用按小标题整理。"));
       return;
     }
+    setChoiceBusy(true);
     setBusy(autoButton, true, "正在赏析…");
-    manualButton.disabled = true;
     try {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
-      const result = await api.appreciate(page.id, token, article.text, titleHint);
+      const result = await api.appreciate(page.id, token, article.text, titleHint, "workers");
       if (!result.draft || !result.draft.core) {
-        throw new Error("自动赏析没有写成。请再试一次，或改用按小标题整理。");
+        throw new Error("站内赏析没有写成。请再试一次，或改用按小标题整理。");
       }
-      const base = emptyDraft(article.extras);
-      base.replaceTitle = Boolean(article.extras.replaceTitle);
-      showDraft(
-        applyAppreciation(base, result.draft),
-        "自动赏析已经写好。请改一改，核对可背句是不是原文，再保存。现在还没有保存。",
-      );
+      showAppreciation(result.draft, "站内模型已经写好。请改一改，核对可背句是不是原文，再保存。现在还没有保存。");
     } catch (error) {
-      readyStatus.append(message(error.message || "自动赏析没有写成。你仍可以按小标题整理。"));
+      readyStatus.append(message(error.message || "站内赏析没有写成。你仍可以按小标题整理。"));
     } finally {
-      setBusy(autoButton, false, "自动赏析");
-      manualButton.disabled = false;
+      setBusy(autoButton, false, "用站内模型");
+      setChoiceBusy(false);
+    }
+  }
+
+  async function pollGrok(jobId) {
+    const started = Date.now();
+    while (Date.now() - started < 6 * 60 * 1000) {
+      const job = await api.appreciateJob(page.id, token, jobId);
+      if (job.status === "done" && job.draft && job.draft.core) return job.draft;
+      if (job.status === "failed") throw new Error(job.error || "文章视频分析没有把赏析写回网页。");
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+    }
+    throw new Error("等了几分钟，网页还没收到写回。如果助手只把结果留在聊天里，这个页面收不到。你可以过一会儿再看，或改用站内模型。");
+  }
+
+  async function runGrok() {
+    if (!article) return;
+    readyStatus.replaceChildren();
+    if ([...article.text].length < 80) {
+      readyStatus.append(message("这篇太短，赏析写不起来。请换一篇完整的文章，或改用按小标题整理。"));
+      return;
+    }
+    setChoiceBusy(true);
+    setBusy(grokButton, true, "正在等助手…");
+    readyStatus.append(message("已经交给文章视频分析。要等它写完并写回这个网页，所以更慢。现在还没有保存。", "ok"));
+    try {
+      const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
+      const started = await api.appreciate(page.id, token, article.text, titleHint, "grok");
+      if (!started.jobId) throw new Error("文章视频分析没有开始。");
+      const draft = await pollGrok(started.jobId);
+      showAppreciation(draft, "文章视频分析已经写回。请改一改，核对可背句是不是原文，再保存。现在还没有保存。");
+    } catch (error) {
+      readyStatus.append(message(error.message || "文章视频分析没有把赏析送回网页。你可以改用站内模型，或按小标题整理。"));
+    } finally {
+      setBusy(grokButton, false, "用文章视频分析");
+      setChoiceBusy(false);
     }
   }
 
   autoButton.addEventListener("click", () => {
     runAuto();
+  });
+  grokButton.addEventListener("click", () => {
+    runGrok();
   });
   manualButton.addEventListener("click", runManual);
 

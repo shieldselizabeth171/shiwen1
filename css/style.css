@@ -454,6 +454,22 @@ footer.site-foot a { color: var(--muted); }
   font-size: 1.05rem;
   color: var(--accent);
 }
+.personal .ai-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+}
+.personal .ai-choice {
+  background: var(--gold-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.75rem 0.8rem 0.35rem;
+}
+.personal .ai-choice .hint { margin-top: 0.35rem; }
+@media (max-width: 640px) {
+  .personal .ai-choices { grid-template-columns: 1fr; }
+}
 .personal .drop.over { border-color: var(--accent); }
 .personal .grid-2 {
   display: grid;

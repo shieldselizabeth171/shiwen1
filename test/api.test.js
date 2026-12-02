@@ -3,7 +3,7 @@ import test from "node:test";
 import { handle } from "../worker/src/handle.js";
 import { createMemoryDb } from "../worker/src/memory.js";
 
-function call(db, path, { method = "GET", token = "", body, ip = "203.0.113.8", ai } = {}) {
+function call(db, path, { method = "GET", token = "", body, ip = "203.0.113.8", ai, grok } = {}) {
   return handle(
     new Request(`http://local${path}`, {
       method,
@@ -13,7 +13,7 @@ function call(db, path, { method = "GET", token = "", body, ip = "203.0.113.8", 
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     }),
-    { db, ip, allowPrivate: false, ai },
+    { db, ip, allowPrivate: false, ai, grok },
   );
 }
 
@@ -264,4 +264,87 @@ test("short text does not spend the daily appreciation count", async () => {
   assert.equal(blocked.status, 429);
   assert.match(blocked.data.error, /这个页面今天/);
   assert.equal(calls, 8);
+});
+
+test("Grok path waits for a write-back and does not invent a draft", async () => {
+  const db = createMemoryDb();
+  const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "助手试验" } }));
+  const { id, editToken } = created.data;
+  const health = await json(await call(db, "/v1/health"));
+  assert.equal(health.data.grok, false);
+  const closed = await json(
+    await call(db, "/v1/appreciate", {
+      method: "POST",
+      token: editToken,
+      body: { pageId: id, text: article, engine: "grok" },
+    }),
+  );
+  assert.equal(closed.status, 503);
+  assert.match(closed.data.error, /还没有接上/);
+  assert.match(closed.data.error, /不能把赏析送回网页/);
+
+  const grok = {
+    url: "https://example.com/grok-routine",
+    key: "routine-key",
+    callbackSecret: "callback-secret-value",
+  };
+  let woken;
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    woken = { url: String(url), body: JSON.parse(init.body), authorization: init.headers.Authorization };
+    return new Response("ok", { status: 200 });
+  };
+  try {
+    const started = await json(
+      await call(db, "/v1/appreciate", {
+        method: "POST",
+        token: editToken,
+        grok,
+        body: { pageId: id, text: article, title: "手里那一下", engine: "grok" },
+      }),
+    );
+    assert.equal(started.status, 200);
+    assert.equal(started.data.status, "waiting");
+    assert.equal(started.data.draft, undefined);
+    assert.equal(woken.authorization, "Bearer routine-key");
+    assert.equal(woken.body.text.includes(article.slice(0, 12)), true);
+    assert.equal(JSON.stringify(woken.body).includes("callback-secret-value"), false);
+    const pending = await json(
+      await call(db, `/v1/appreciate-jobs/${started.data.jobId}?pageId=${id}`, { token: editToken }),
+    );
+    assert.equal(pending.data.status, "waiting");
+    assert.equal(pending.data.draft, null);
+    const stored = await json(await call(db, `/v1/pages/${id}`));
+    assert.equal(stored.data.page.entries.length, 0);
+
+    const denied = await json(
+      await call(db, `/v1/appreciate-jobs/${started.data.jobId}`, {
+        method: "POST",
+        token: "not-the-callback-secret",
+        grok,
+        body: { draft: { core: "不该被收下的句子。" } },
+      }),
+    );
+    assert.equal(denied.status, 401);
+
+    const written = await json(
+      await call(db, `/v1/appreciate-jobs/${started.data.jobId}`, {
+        method: "POST",
+        token: grok.callbackSecret,
+        grok,
+        body: { draft: { core: "把判断落到谁来负责。", points: "1. 一件事。", question: "还该留在谁手里？" } },
+      }),
+    );
+    assert.equal(written.status, 200);
+    const ready = await json(
+      await call(db, `/v1/appreciate-jobs/${started.data.jobId}?pageId=${id}`, { token: editToken }),
+    );
+    assert.equal(ready.data.status, "done");
+    assert.equal(ready.data.draft.core, "把判断落到谁来负责。");
+    assert.match(ready.data.draft.deep.question, /留在谁手里/);
+    const stillEmpty = await json(await call(db, `/v1/pages/${id}`));
+    assert.equal(stillEmpty.data.page.entries.length, 0);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

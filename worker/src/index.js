@@ -8,6 +8,11 @@ export default {
       ip: request.headers.get("CF-Connecting-IP") || "",
       allowPrivate: false,
       ai: env.AI,
+      grok: {
+        url: env.GROK_ROUTINE_URL || "",
+        key: env.GROK_ROUTINE_KEY || "",
+        callbackSecret: env.APPRECIATE_CALLBACK_SECRET || "",
+      },
     });
   },
 };

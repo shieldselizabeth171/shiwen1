@@ -52,6 +52,8 @@ export const api = {
   deleteEntry: (id, token, entryId) =>
     request(`/v1/pages/${encodeURIComponent(id)}/entries/${encodeURIComponent(entryId)}`, { method: "DELETE", token }),
   fetchUrl: (id, token, url) => request("/v1/fetch", { method: "POST", token, json: { pageId: id, url }, raw: true }),
-  appreciate: (id, token, text, title = "") =>
-    request("/v1/appreciate", { method: "POST", token, json: { pageId: id, text, title } }),
+  appreciate: (id, token, text, title = "", engine = "workers") =>
+    request("/v1/appreciate", { method: "POST", token, json: { pageId: id, text, title, engine } }),
+  appreciateJob: (pageId, token, jobId) =>
+    request(`/v1/appreciate-jobs/${encodeURIComponent(jobId)}?pageId=${encodeURIComponent(pageId)}`, { token }),
 };

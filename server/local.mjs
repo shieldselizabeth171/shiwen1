@@ -63,6 +63,8 @@ const persistent = new Proxy(db, {
       "insertEntry",
       "updateEntry",
       "deleteEntry",
+      "insertJob",
+      "finishJob",
     ]);
     if (!mutating.has(prop)) return value.bind(target);
     return async (...args) => {

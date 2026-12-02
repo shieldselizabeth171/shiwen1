@@ -1,4 +1,5 @@
 import { appreciateArticle, assertAppreciable } from "./appreciate.js";
+import { GROK_NOT_READY, draftFromCallback, grokReady, wakeGrok } from "./grok.js";
 import { assertPublicHttpUrl, randomToken, safeEqual, sha256hex, shanghaiDay } from "./security.js";
 import { PublicError, cleanName, validateEntry } from "./validate.js";
 
@@ -39,6 +40,8 @@ function routeOf(pathname) {
   if (path === "/v1/pages") return { name: "pages" };
   if (path === "/v1/fetch") return { name: "fetch" };
   if (path === "/v1/appreciate") return { name: "appreciate" };
+  const jobMatch = path.match(/^\/v1\/appreciate-jobs\/([^/]+)$/);
+  if (jobMatch) return { name: "appreciate-job", jobId: decodeURIComponent(jobMatch[1]) };
   const match = path.match(/^\/v1\/pages\/([^/]+)(\/entries(?:\/([^/]+))?)?$/);
   if (!match) return { name: "none" };
   return {
@@ -202,7 +205,7 @@ async function dispatch(request, ctx) {
   const day = shanghaiDay(now);
   const db = ctx.db;
 
-  if (route.name === "health" && request.method === "GET") return json({ ok: true });
+  if (route.name === "health" && request.method === "GET") return json({ ok: true, grok: grokReady(ctx.grok) });
 
   if (route.name === "pages" && request.method === "POST") {
     const body = await readJson(request);
@@ -244,22 +247,75 @@ async function dispatch(request, ctx) {
     const body = await readJson(request);
     const token = bearer(request);
     const access = await owner(db, String(body.pageId || ""), token, { required: true });
-    assertAppreciable(body.text);
+    const article = assertAppreciable(body.text);
+    const title = typeof body.title === "string" ? body.title : "";
+    if (body.engine === "grok") {
+      if (!grokReady(ctx.grok)) throw new PublicError(GROK_NOT_READY, 503);
+      const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
+      await limit(db, day, "grok-ip", ipHash, 6, "今天这台网络上请文章视频分析的次数已经用完，请明天再试。你可以改用站内模型，或按小标题整理。");
+      await limit(db, day, "grok-page", access.page.id, 4, "这个页面今天请文章视频分析的次数已经用完，请明天再试。你可以改用站内模型，或按小标题整理。");
+      await limit(db, day, "grok-all", "all", 8, "今天全站请文章视频分析的次数已经用完，以免把站长的用量用完。请明天再试，或改用站内模型、按小标题整理。");
+      const id = crypto.randomUUID();
+      const callbackUrl = new URL(`/v1/appreciate-jobs/${id}`, request.url).toString();
+      try {
+        await db.insertJob({
+          id,
+          pageId: access.page.id,
+          status: "waiting",
+          title,
+          article,
+          error: "",
+          draft: null,
+          createdAt: now,
+          updatedAt: now,
+        });
+      } catch (error) {
+        if (error instanceof PublicError) throw error;
+        if (/no such table/i.test(String(error && error.message))) {
+          throw new PublicError("排队用的表还没有建好。站长需要给数据库加上 appreciate_jobs 表。在那之前，请用站内模型，或按小标题整理。", 503);
+        }
+        throw error;
+      }
+      try {
+        await wakeGrok(ctx.grok, {
+          source: "shiwen-pages",
+          jobId: id,
+          callbackUrl,
+          title,
+          text: article,
+          note: "请按你平时写长文赏析的做法写完。写完后把栏目 JSON POST 到 callbackUrl，请求头 Authorization 使用站长交给你的写回密钥。只留在聊天里的话，网页收不到。不要把样例里的句子抄进这篇文章。",
+        });
+      } catch (error) {
+        await db.finishJob(id, {
+          status: "failed",
+          error: error instanceof PublicError ? error.message : "没有叫醒文章视频分析。",
+          draft: null,
+          now,
+        });
+        throw error;
+      }
+      return json({
+        ok: true,
+        status: "waiting",
+        jobId: id,
+        note: "已经叫醒文章视频分析。这只表示开始写了，还没写完。网页会等它写回，不会自动保存。",
+      });
+    }
     if (!ctx.ai || typeof ctx.ai.run !== "function") {
       throw new PublicError(
-        "自动赏析还没有接上。站长需要给保存服务加上 Workers AI 再部署一次。你仍可以按小标题整理。",
+        "站内模型还没有接上。站长需要给保存服务加上 Workers AI 再部署一次。你仍可以按小标题整理。",
         503,
       );
     }
     const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
-    await limit(db, day, "appreciate-ip", ipHash, 12, "今天这台网络上的自动赏析次数已经用完，请明天再试。你仍可以按小标题整理。");
+    await limit(db, day, "appreciate-ip", ipHash, 12, "今天这台网络上的站内赏析次数已经用完，请明天再试。你仍可以按小标题整理。");
     await limit(
       db,
       day,
       "appreciate-page",
       access.page.id,
       8,
-      "这个页面今天的自动赏析次数已经用完，请明天再试。你仍可以按小标题整理。",
+      "这个页面今天的站内赏析次数已经用完，请明天再试。你仍可以按小标题整理。",
     );
     await limit(
       db,
@@ -267,13 +323,46 @@ async function dispatch(request, ctx) {
       "appreciate-all",
       "all",
       24,
-      "今天全站的免费自动赏析次数已经用完，请明天再试。你仍可以按小标题整理。",
+      "今天全站的免费站内赏析次数已经用完，请明天再试。你仍可以按小标题整理。",
     );
-    const draft = await appreciateArticle(ctx.ai, {
-      text: body.text,
-      title: typeof body.title === "string" ? body.title : "",
-    });
+    const draft = await appreciateArticle(ctx.ai, { text: article, title });
     return json({ ok: true, draft });
+  }
+
+  if (route.name === "appreciate-job" && request.method === "GET") {
+    if (!UUID.test(route.jobId)) throw new PublicError("没有找到这次赏析。", 404);
+    const pageId = url.searchParams.get("pageId") || "";
+    const access = await owner(db, pageId, bearer(request), { required: true });
+    const job = await db.getJob(route.jobId);
+    if (!job || job.pageId !== access.page.id) throw new PublicError("没有找到这次赏析。", 404);
+    return json({
+      ok: true,
+      status: job.status,
+      error: job.error || "",
+      draft: job.status === "done" ? job.draft : null,
+    });
+  }
+
+  if (route.name === "appreciate-job" && request.method === "POST") {
+    if (!UUID.test(route.jobId)) throw new PublicError("没有找到这次赏析。", 404);
+    const secret = bearer(request);
+    const expected = String(ctx.grok?.callbackSecret || "");
+    if (!secret || !expected || !safeEqual(secret, expected)) {
+      throw new PublicError("写回密钥不对，没有收下这次赏析。", 401);
+    }
+    const job = await db.getJob(route.jobId);
+    if (!job) throw new PublicError("没有找到这次赏析。", 404);
+    const body = await readJson(request);
+    let draft;
+    try {
+      draft = draftFromCallback(body);
+    } catch (error) {
+      const message = error instanceof PublicError ? error.message : "写回的内容没有按栏目分开。";
+      await db.finishJob(route.jobId, { status: "failed", error: message, draft: null, now });
+      throw error instanceof PublicError ? error : new PublicError(message);
+    }
+    await db.finishJob(route.jobId, { status: "done", error: "", draft, now });
+    return json({ ok: true });
   }
 
   if (route.name !== "page") return json({ ok: false, error: "没有这个地址。" }, 404);

@@ -2,6 +2,7 @@ export function createMemoryDb(initial = {}) {
   const pages = new Map(initial.pages || []);
   const entries = new Map(initial.entries || []);
   const usage = new Map(initial.usage || []);
+  const jobs = new Map(initial.jobs || []);
 
   return {
     snapshot() {
@@ -9,6 +10,7 @@ export function createMemoryDb(initial = {}) {
         pages: [...pages],
         entries: [...entries],
         usage: [...usage],
+        jobs: [...jobs],
       };
     },
     async createPage({ id, name, tokenHash, now }) {
@@ -29,6 +31,9 @@ export function createMemoryDb(initial = {}) {
       pages.delete(id);
       for (const [entryId, entry] of entries) {
         if (entry.pageId === id) entries.delete(entryId);
+      }
+      for (const [jobId, job] of jobs) {
+        if (job.pageId === id) jobs.delete(jobId);
       }
     },
     async listEntries(pageId) {
@@ -62,6 +67,22 @@ export function createMemoryDb(initial = {}) {
       entries.delete(id);
       const page = pages.get(pageId);
       if (page) page.updatedAt = now;
+      return true;
+    },
+    async insertJob(job) {
+      jobs.set(job.id, { ...job, draft: job.draft || null });
+    },
+    async getJob(id) {
+      const job = jobs.get(id);
+      return job ? { ...job, draft: job.draft ? { ...job.draft, deep: { ...job.draft.deep } } : null } : null;
+    },
+    async finishJob(id, { status, error, draft, now }) {
+      const job = jobs.get(id);
+      if (!job) return false;
+      job.status = status;
+      job.error = error || "";
+      job.draft = draft || null;
+      job.updatedAt = now;
       return true;
     },
     async bumpUsage(day, kind, bucket) {
