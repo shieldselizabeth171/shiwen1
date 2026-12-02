@@ -66,11 +66,11 @@ npx wrangler@latest deploy
 2. 打开 `worker/wrangler.toml`，确认 `database_id` 是线上正在用的那个库。如果还是全 0 的占位符，先换成当时 `wrangler d1 create` 输出的 id。不要把占位符部署上去。
 3. 在 `worker` 目录执行 `npx wrangler@latest deploy`。这次部署会给现有 Worker 加上 Workers AI 绑定。不需要把密钥写进仓库或 `js/config.js`。
 4. 不要改 GitHub Pages 设置。`js/config.js` 里的地址不用为这个功能修改。
-5. 用自己的页面添加一则，读到文章后点「用站内模型」。免费额度是每天 10,000 Neurons，按 UTC 零点恢复。用完或调用失败时，页面会用中文说明，仍可「按小标题整理」。
+5. 用自己的页面添加一则，读到文章后点「氢」。免费额度是每天 10,000 Neurons，按 UTC 零点恢复。用完或调用失败时，页面会用中文说明，仍可「按小标题整理」。
 
 ### 接上「文章视频分析」（仍不升级付费）
 
-个人页还有一路「用文章视频分析」。它叫醒的是站长自己的 Grok Bot 助手，用量算在站长的 Grok Bot 上，别人点也会用掉。每个页面每天 4 次，全站每天 8 次。
+个人页还有一路「木星」。它叫醒的是站长自己的 Grok Bot 助手「文章视频分析」，用量算在站长的 Grok Bot 上，别人点也会用掉。每个页面每天 4 次，全站每天 8 次。
 
 Grok Bot 的 webhook 返回 200 只表示这次运行开始了，不表示写完。结果默认留在助手的聊天里。网页要看到赏析，助手写完后必须再把栏目 JSON 写回保存服务。密钥只放在 Worker 的服务端，不要写进仓库或网页。
 
@@ -89,7 +89,7 @@ npx wrangler@latest secret put APPRECIATE_CALLBACK_SECRET
 npx wrangler@latest d1 execute shiwen-pages --remote --file=schema.sql
 ```
 
-4. 再执行一次 `npx wrangler@latest deploy`。在这之前，网页上的「用文章视频分析」会用中文说明还没接上，不能把赏析送回网页。站内模型那一路不受影响。
+4. 再执行一次 `npx wrangler@latest deploy`。在这之前，网页上的「木星」会用中文说明还没接上，不能把赏析送回网页。「氢」那一路不受影响。
 
 代码使用的模型是 `@cf/zai-org/glm-4.7-flash`。单次输出限制为 4096 token；按 Workers AI 标价页（2026-12-02），这个模型每百万输出 token 为 36400 Neurons，顶满该限制时输出约 149 Neurons。输入按每百万 token 5500 Neurons 另计，随文章长短变化。这里没有实测过一篇真实文章的用量。系统提示里的题池和罗博深样例每次都会附上。标价按 token 计，没有分词器，不能当成实测。若按偏高的「一字一 token」估算，样例约 3200 字、约 18 个输入 Neurons，题池约 4700 字、约 26 个输入 Neurons，整段系统提示约 9500 字、约 52 个输入 Neurons。相对每天 10,000 Neurons，这不算明显消耗，所以样例用了全文。题池去掉了来源网址和重复的写作要求套话，题目和材料仍是原文。另外，保存服务按北京时间每天最多接受 24 次自动赏析（每个页面 8 次，每台网络 12 次），次数用完会提示改用手动整理。
 
@@ -101,7 +101,7 @@ node server/local.mjs
 
 把 `js/config.js` 临时改成 `http://127.0.0.1:8787`，用浏览器打开 `p.html`。试用完把地址改回空字符串或线上 Worker 地址。本地数据在 `server/data/`，不要提交。
 
-本地接口没有 Workers AI，也没有 Grok Bot 的 webhook。「用站内模型」在没接上时会说明；「用文章视频分析」会说明还不能把赏析送回网页。「按小标题整理」仍可用。若只想试站内模型的按钮和预览，可以在启动前加上 `MOCK_AI=1`，它返回一段固定的假赏析，不会调用线上模型，也不要在部署时使用。
+本地接口没有 Workers AI，也没有 Grok Bot 的 webhook。「氢」在没接上时会说明；「木星」会说明还不能把赏析送回网页。「按小标题整理」仍可用。若只想试「氢」的按钮和预览，可以在启动前加上 `MOCK_AI=1`，它返回一段固定的假赏析，不会调用线上模型，也不要在部署时使用。
 
 ```bash
 npm test

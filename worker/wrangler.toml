@@ -9,11 +9,11 @@ binding = "DB"
 database_name = "shiwen-pages"
 database_id = "00000000-0000-0000-0000-000000000000"
 
-# 站内模型走 Workers AI 绑定，不把密钥写进仓库。
+# 「氢」走 Workers AI 绑定，不把密钥写进仓库。
 # 部署时由 Wrangler 绑上。保持免费 Workers 计划，不要改用必须付费账单的模型。
 [ai]
 binding = "AI"
 
-# 「文章视频分析」那一路的 webhook 地址、webhook 密钥和写回密钥
+# 「木星」（文章视频分析）的 webhook 地址、webhook 密钥和写回密钥
 # 只用 wrangler secret put 放在服务端，不要写进这个文件：
 # GROK_ROUTINE_URL、GROK_ROUTINE_KEY、APPRECIATE_CALLBACK_SECRET
