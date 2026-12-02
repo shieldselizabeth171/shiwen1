@@ -5,6 +5,29 @@ import { fileURLToPath } from "node:url";
 import { handle } from "../worker/src/handle.js";
 import { createMemoryDb } from "../worker/src/memory.js";
 
+function mockAi() {
+  return {
+    async run() {
+      return {
+        response: JSON.stringify({
+          title: "自动赏析试写",
+          core: "自动赏析试写：把判断落到谁来负责。",
+          points: "1. 文章先给出一个具体场景。\n2. 后面的道理从这件事里长出来。",
+          quotes: "「手里那一下」\n——原文",
+          writingTips: "先写一件看得见的事，再写这事逼出的判断。",
+          howToUse: "不要只复述立场，把「谁来做」写成文章的转折。",
+          split: "示例拆法：题眼可以拆成「做到」和「说到」。这不是某次真题。",
+          paragraph: "- 概念界定段：先写手里的那一下，再界定它不是态度。",
+          era: "原文没有点明可接的公开文件，使用时请自己核对。",
+          sentence: "能留下的，往往不是更快，而是有人肯把这件事做完。\n思维招式：理关系",
+          themes: "1. **责任**：把结果交到具体的人手里。\n可迁移句：速度替不了承担。",
+          question: "当工具把过程变短，人还该把哪一段留在自己手里？",
+        }),
+      };
+    },
+  };
+}
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "data");
 const file = join(root, "store.json");
 const port = Number(process.env.PORT || 8787);
@@ -69,6 +92,7 @@ const server = createServer(async (req, res) => {
       db: persistent,
       ip: req.socket.remoteAddress || "",
       allowPrivate: process.env.ALLOW_LOCAL_FETCH === "1",
+      ai: process.env.MOCK_AI === "1" ? mockAi() : undefined,
     });
     const payload = Buffer.from(await response.arrayBuffer());
     const out = {};

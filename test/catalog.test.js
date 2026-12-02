@@ -47,8 +47,8 @@ test("the public catalog still lists only the original essays", () => {
   }
 });
 
-test("config.js does not contain a key or a preset backend", () => {
+test("config.js does not contain a key", () => {
   const config = read("js/config.js");
-  assert.match(config, /window\.SHIWEN_API_BASE = "";/);
-  assert.doesNotMatch(config, /api[_-]?key|secret|BEGIN |sk-|service_role/i);
+  assert.match(config, /window\.SHIWEN_API_BASE = "https:\/\/shiwen-pages\.shiwen-pages\.workers\.dev";/);
+  assert.doesNotMatch(config, /api[_-]?key|secret|BEGIN |sk-|service_role|editToken/i);
 });

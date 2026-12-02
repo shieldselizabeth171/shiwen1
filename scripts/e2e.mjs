@@ -143,13 +143,16 @@ let browser;
 
 try {
   const fixturePort = await listen(fixture);
-  const api = start("node", ["server/local.mjs"], { ALLOW_LOCAL_FETCH: "1", PORT: "8787" });
+  const api = start("node", ["server/local.mjs"], { ALLOW_LOCAL_FETCH: "1", MOCK_AI: "1", PORT: "8787" });
   children.push(api);
   const web = start("python3", ["-m", "http.server", "8091", "--bind", "127.0.0.1"]);
   children.push(web);
   writeFileSync(
     configPath,
-    originalConfig.replace('window.SHIWEN_API_BASE = "";', 'window.SHIWEN_API_BASE = "http://127.0.0.1:8787";'),
+    originalConfig.replace(
+      /^window\.SHIWEN_API_BASE\s*=\s*"[^"]*";/m,
+      'window.SHIWEN_API_BASE = "http://127.0.0.1:8787";',
+    ),
   );
   for (let i = 0; i < 50; i += 1) {
     try {
@@ -185,6 +188,7 @@ try {
   const origin = "http://127.0.0.1:8091";
 
   await page.goto(`${origin}/p.html`);
+  await page.waitForSelector("#page-name");
   await page.type("#page-name", "小满的私人笔记");
   await page.click("#create-page");
   await page.waitForSelector("#edit-token");
@@ -206,7 +210,12 @@ try {
   await page.$eval("#paste-text", (el, value) => {
     el.value = value;
   }, note);
-  await page.click("#arrange-paste");
+  await page.click("#use-paste");
+  await page.waitForFunction(() => {
+    const ready = document.querySelector("#read-ready");
+    return ready && !ready.hidden;
+  });
+  await page.click("#arrange-manual");
   await page.waitForFunction(() => document.querySelector("#preview")?.innerText.includes("核心观点"));
   const title = await page.$eval("#entry-title", (el) => el.value);
   if (title !== "私人测试标题甲乙丙") throw new Error(`title was ${title}`);
@@ -243,11 +252,18 @@ try {
   await page.click("#tab-url");
   await page.type("#url-input", `http://127.0.0.1:${fixturePort}/login`);
   await page.click("#fetch-url");
-  await page.waitForFunction(() => document.body.innerText.includes("登录") || document.body.innerText.includes("全文"));
-  const refused = await page.$eval("body", (el) => el.innerText);
+  await page.waitForFunction(() => {
+    const button = document.querySelector("#fetch-url");
+    const msg = document.querySelector("#panel-url .msg");
+    return button && !button.disabled && msg && (msg.innerText.includes("登录") || msg.innerText.includes("请改用上传"));
+  });
+  const refused = await page.$eval("#panel-url .msg", (el) => el.innerText);
   if (!refused.includes("请改用上传") && !refused.includes("粘贴")) throw new Error(refused);
   if ((await page.$eval("#entry-body", (el) => el.value)).includes("请登录后继续")) {
     throw new Error("partial login text was placed in the editor");
+  }
+  if (await page.$eval("#read-ready", (el) => !el.hidden)) {
+    throw new Error("a partial page was offered for appreciation");
   }
   await page.screenshot({ path: `${shots}/url-rejected.png`, fullPage: true });
 
@@ -257,6 +273,11 @@ try {
   });
   await page.type("#url-input", `http://127.0.0.1:${fixturePort}/full`);
   await page.click("#fetch-url");
+  await page.waitForFunction(() => {
+    const ready = document.querySelector("#read-ready");
+    return ready && !ready.hidden && document.body.innerText.includes("已经读到全文");
+  });
+  await page.click("#arrange-manual");
   await page.waitForFunction(() => document.querySelector("#preview")?.innerText.includes("批评要换成做法"));
   if ((await page.$eval("#preview", (el) => el.innerText)).includes("网站地图")) throw new Error("navigation was kept");
   await page.click("#save-entry");
@@ -266,12 +287,20 @@ try {
   await page.waitForSelector("#tab-file");
   await page.click("#tab-file");
   const input = await page.$("#file-input");
-  await input.uploadFile(txt);
-  await page.waitForFunction(() => document.querySelector("#preview")?.innerText.includes("可以回看的句子"));
-  await input.uploadFile(docx);
-  await page.waitForFunction(() => document.querySelector("#preview")?.innerText.includes("Word文档里的这句"));
-  await input.uploadFile(pdf);
-  await page.waitForFunction(() => document.querySelector("#preview")?.innerText.includes("uploaded PDF"));
+  async function uploadAndArrange(path, snippet) {
+    const before = await page.$eval("#read-summary", (el) => el.textContent);
+    await input.uploadFile(path);
+    await page.waitForFunction((prev) => {
+      const ready = document.querySelector("#read-ready");
+      const summary = document.querySelector("#read-summary")?.textContent || "";
+      return ready && !ready.hidden && summary && summary !== prev && document.body.innerText.includes("已经从文档里读出文字");
+    }, {}, before);
+    await page.click("#arrange-manual");
+    await page.waitForFunction((text) => document.querySelector("#preview")?.innerText.includes(text), {}, snippet);
+  }
+  await uploadAndArrange(txt, "可以回看的句子");
+  await uploadAndArrange(docx, "Word文档里的这句");
+  await uploadAndArrange(pdf, "uploaded PDF");
   await page.setViewport({ width: 390, height: 844 });
   await page.screenshot({ path: `${shots}/personal-mobile.png`, fullPage: true });
   await page.setViewport({ width: 1100, height: 900 });
@@ -282,6 +311,44 @@ try {
   }
   await page.click("#save-entry");
   await page.waitForSelector("#entry-view");
+
+  await page.goto(`${origin}/p.html?id=${new URL(shareUrl).searchParams.get("id")}&new=1`);
+  await page.waitForSelector("#paste-text");
+  const plain = "口号替不了手上的活。账要算完，手艺要守住。把日子过成可以回看的句子，批评要换成做法，结尾停在手上。".repeat(2);
+  await page.$eval("#paste-text", (el, value) => {
+    el.value = value;
+  }, plain);
+  await page.click("#use-paste");
+  await page.waitForSelector("#auto-appreciate");
+  const short = "只有十几二十个字而已";
+  await page.$eval("#paste-text", (el, value) => {
+    el.value = value;
+  }, short);
+  await page.click("#use-paste");
+  await page.click("#auto-appreciate");
+  await page.waitForFunction(() => document.body.innerText.includes("太短"));
+  await page.$eval("#paste-text", (el, value) => {
+    el.value = value;
+  }, plain);
+  await page.click("#use-paste");
+  await page.click("#auto-appreciate");
+  await page.waitForFunction(() => document.querySelector("#preview")?.innerText.includes("自动赏析试写"));
+  if (!page.url().includes("new=1")) throw new Error(`auto appreciation saved itself: ${page.url()}`);
+  await page.$eval("[name=core]", (el) => {
+    el.value = "改过的核心观点，还没点保存。";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.waitForFunction(() => document.querySelector("#preview")?.innerText.includes("改过的核心观点"));
+  if (!page.url().includes("new=1")) throw new Error("editing the preview saved the entry");
+  if (!(await page.$eval("#preview", (el) => el.innerText)).includes("今日一问")) {
+    throw new Error("deep sections were not previewed");
+  }
+  await page.screenshot({ path: `${shots}/auto-preview.png`, fullPage: true });
+  await page.click("#save-entry");
+  await page.waitForSelector("#entry-view");
+  const autoSaved = await page.$eval("#entry-view", (el) => el.innerText);
+  if (!autoSaved.includes("改过的核心观点")) throw new Error(autoSaved);
+  if (autoSaved.includes(plain)) throw new Error("full source was stored as the appreciation");
 
   await page.goto(`${origin}/index.html`);
   const indexText = await page.$eval("body", (el) => el.innerText);

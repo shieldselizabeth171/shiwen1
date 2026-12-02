@@ -1,3 +1,4 @@
+import { appreciateArticle, assertAppreciable } from "./appreciate.js";
 import { assertPublicHttpUrl, randomToken, safeEqual, sha256hex, shanghaiDay } from "./security.js";
 import { PublicError, cleanName, validateEntry } from "./validate.js";
 
@@ -37,6 +38,7 @@ function routeOf(pathname) {
   if (path === "/v1/health") return { name: "health" };
   if (path === "/v1/pages") return { name: "pages" };
   if (path === "/v1/fetch") return { name: "fetch" };
+  if (path === "/v1/appreciate") return { name: "appreciate" };
   const match = path.match(/^\/v1\/pages\/([^/]+)(\/entries(?:\/([^/]+))?)?$/);
   if (!match) return { name: "none" };
   return {
@@ -236,6 +238,42 @@ async function dispatch(request, ctx) {
         ...CORS,
       },
     });
+  }
+
+  if (route.name === "appreciate" && request.method === "POST") {
+    const body = await readJson(request);
+    const token = bearer(request);
+    const access = await owner(db, String(body.pageId || ""), token, { required: true });
+    assertAppreciable(body.text);
+    if (!ctx.ai || typeof ctx.ai.run !== "function") {
+      throw new PublicError(
+        "自动赏析还没有接上。站长需要给保存服务加上 Workers AI 再部署一次。你仍可以按小标题整理。",
+        503,
+      );
+    }
+    const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
+    await limit(db, day, "appreciate-ip", ipHash, 12, "今天这台网络上的自动赏析次数已经用完，请明天再试。你仍可以按小标题整理。");
+    await limit(
+      db,
+      day,
+      "appreciate-page",
+      access.page.id,
+      8,
+      "这个页面今天的自动赏析次数已经用完，请明天再试。你仍可以按小标题整理。",
+    );
+    await limit(
+      db,
+      day,
+      "appreciate-all",
+      "all",
+      24,
+      "今天全站的免费自动赏析次数已经用完，请明天再试。你仍可以按小标题整理。",
+    );
+    const draft = await appreciateArticle(ctx.ai, {
+      text: body.text,
+      title: typeof body.title === "string" ? body.title : "",
+    });
+    return json({ ok: true, draft });
   }
 
   if (route.name !== "page") return json({ ok: false, error: "没有这个地址。" }, 404);

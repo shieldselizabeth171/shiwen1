@@ -444,6 +444,16 @@ footer.site-foot a { color: var(--muted); }
   background: var(--gold-soft);
   text-align: center;
 }
+.personal #read-ready {
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px dashed var(--line);
+}
+.personal #read-ready h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+  color: var(--accent);
+}
 .personal .drop.over { border-color: var(--accent); }
 .personal .grid-2 {
   display: grid;

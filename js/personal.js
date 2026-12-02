@@ -1,7 +1,7 @@
 import { api, apiBase, ApiError } from "./api.js";
 import { el } from "./dom.js";
-import { draftFromFetched, draftFromUpload } from "./files.js";
-import { textToDraft } from "./fields.js";
+import { preparedFetched, preparedUpload } from "./files.js";
+import { applyAppreciation, emptyDraft, textToDraft } from "./fields.js";
 import { renderEntry } from "./render.js";
 import { cleanName, PublicError, validateEntry } from "../worker/src/validate.js";
 
@@ -415,6 +415,9 @@ function applyDraft(form, draft) {
   form.querySelector("[name=groupLabel]").value = draft.groupLabel || "";
   for (const [key] of MAIN_FIELDS) form.querySelector(`[name=${key}]`).value = draft[key] || "";
   for (const [key] of DEEP_FIELDS) form.querySelector(`[name=deep_${key}]`).value = draft.deep?.[key] || "";
+  const hasDeep = DEEP_FIELDS.some(([key]) => String(draft.deep?.[key] || "").trim());
+  const details = form.querySelector("details");
+  if (details && hasDeep) details.open = true;
 }
 
 function renderEditor(main, page, token, existing) {
@@ -502,6 +505,75 @@ function renderEditor(main, page, token, existing) {
 
   if (existing) return { showDraft };
 
+  let article = null;
+  const readSummary = el("p", { class: "hint", id: "read-summary" });
+  const readyStatus = el("div", { id: "appreciate-status" });
+  const autoButton = el("button", { class: "btn btn-primary", type: "button", id: "auto-appreciate", text: "自动赏析" });
+  const manualButton = el("button", { class: "btn btn-quiet", type: "button", id: "arrange-manual", text: "按小标题整理" });
+  const ready = el("div", { id: "read-ready", hidden: true }, [
+    el("h3", { text: "文章已经读到" }),
+    readSummary,
+    el("p", {
+      class: "hint",
+      text: "自动赏析会按本站栏目写一版。额度用完或写失败时，仍可以按文中小标题整理。两种都先放进下面的编辑区，不会自动保存。",
+    }),
+    el("div", { class: "actions" }, [autoButton, manualButton]),
+    readyStatus,
+  ]);
+
+  function stage(text, extras) {
+    article = { text: String(text || "").trim(), extras };
+    const count = [...article.text].length;
+    const title = extras.title ? `标题先记成「${extras.title}」。` : "";
+    readSummary.textContent = `已经读到约 ${count} 字。${title}请选择下面一种整理方式。`;
+    ready.hidden = false;
+    readyStatus.replaceChildren();
+    ready.scrollIntoView({ block: "nearest" });
+  }
+
+  function runManual() {
+    if (!article) return;
+    readyStatus.replaceChildren();
+    showDraft(
+      textToDraft(article.text, article.extras),
+      "已经按文中小标题整理。没有这些小标题时，原文会留在「正文」里。可以继续改，再保存。",
+    );
+  }
+
+  async function runAuto() {
+    if (!article) return;
+    readyStatus.replaceChildren();
+    if ([...article.text].length < 80) {
+      readyStatus.append(message("这篇太短，自动赏析写不起来。请换一篇完整的文章，或改用按小标题整理。"));
+      return;
+    }
+    setBusy(autoButton, true, "正在赏析…");
+    manualButton.disabled = true;
+    try {
+      const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
+      const result = await api.appreciate(page.id, token, article.text, titleHint);
+      if (!result.draft || !result.draft.core) {
+        throw new Error("自动赏析没有写成。请再试一次，或改用按小标题整理。");
+      }
+      const base = emptyDraft(article.extras);
+      base.replaceTitle = Boolean(article.extras.replaceTitle);
+      showDraft(
+        applyAppreciation(base, result.draft),
+        "自动赏析已经写好。请改一改，核对可背句是不是原文，再保存。现在还没有保存。",
+      );
+    } catch (error) {
+      readyStatus.append(message(error.message || "自动赏析没有写成。你仍可以按小标题整理。"));
+    } finally {
+      setBusy(autoButton, false, "自动赏析");
+      manualButton.disabled = false;
+    }
+  }
+
+  autoButton.addEventListener("click", () => {
+    runAuto();
+  });
+  manualButton.addEventListener("click", runManual);
+
   const fileStatus = el("div");
   const fileInput = el("input", { type: "file", id: "file-input", accept: ".md,.markdown,.txt,.pdf,.doc,.docx,text/plain,application/pdf" });
   const drop = el("div", { class: "drop" }, [
@@ -512,9 +584,9 @@ function renderEditor(main, page, token, existing) {
     fileStatus.replaceChildren();
     if (!file) return;
     try {
-      const draft = await draftFromUpload(file);
-      showDraft(draft, "已经从文档里读出文字。请对一下是不是全文，改完再保存。");
-      main.querySelector("#preview-heading").hidden = false;
+      const loaded = await preparedUpload(file);
+      stage(loaded.text, loaded.extras);
+      fileStatus.append(message("已经从文档里读出文字。请对一下是不是全文，再选择怎么整理。", "ok"));
     } catch (error) {
       fileStatus.append(message(error.message || "这份文档没有读出来。"));
     }
@@ -548,9 +620,9 @@ function renderEditor(main, page, token, existing) {
       const finalUrl = response.headers.get("X-Final-Url") || url;
       const contentType = response.headers.get("X-Upstream-Content-Type") || "";
       const bytes = new Uint8Array(await response.arrayBuffer());
-      const draft = await draftFromFetched({ kind, bytes, finalUrl, contentType });
-      showDraft(draft, "已经读到全文。请对一下内容，改完再保存。");
-      main.querySelector("#preview-heading").hidden = false;
+      const loaded = await preparedFetched({ kind, bytes, finalUrl, contentType });
+      stage(loaded.text, loaded.extras);
+      urlStatus.append(message("已经读到全文。请对一下内容，再选择怎么整理。", "ok"));
     } catch (error) {
       const text = error instanceof ApiError ? error.message : error.message;
       urlStatus.append(message(text || "没有读到全文。请改用上传文档，或把正文直接粘贴过来。"));
@@ -561,17 +633,17 @@ function renderEditor(main, page, token, existing) {
 
   const paste = area("paste", "", 12);
   paste.id = "paste-text";
-  paste.placeholder = "在这里粘贴或打字。如果文中有「核心观点」「叙述要点」这样的小标题，会自动分到对应栏目。";
-  const arrange = el("button", { class: "btn btn-primary", type: "button", id: "arrange-paste", text: "整理成赏析" });
+  paste.placeholder = "在这里粘贴或打字。读入之后可以选择自动赏析，或按文中已有小标题整理。";
+  const usePaste = el("button", { class: "btn btn-primary", type: "button", id: "use-paste", text: "使用这段文字" });
   const pasteStatus = el("div");
-  arrange.addEventListener("click", () => {
+  usePaste.addEventListener("click", () => {
     pasteStatus.replaceChildren();
     const raw = paste.value.trim();
     if ([...raw].length < 10) {
       pasteStatus.append(message("请先粘贴或写下正文。"));
       return;
     }
-    showDraft(textToDraft(raw, { badge: "own", note: "直接写下的文字。" }), "已经按赏析栏目整理。可以继续改，再保存。");
+    stage(raw, { badge: "own", note: "直接写下的文字。" });
   });
 
   const panels = {
@@ -583,9 +655,9 @@ function renderEditor(main, page, token, existing) {
       urlStatus,
     ]),
     paste: el("div", { role: "tabpanel", id: "panel-paste" }, [
-      el("p", { class: "hint", text: "把正文贴在这里，或直接打字。" }),
+      el("p", { class: "hint", text: "把正文贴在这里，或直接打字。点「使用这段文字」之后，再选择自动赏析或按小标题整理。" }),
       paste,
-      el("div", { class: "actions" }, [arrange]),
+      el("div", { class: "actions" }, [usePaste]),
       pasteStatus,
     ]),
   };
@@ -612,11 +684,12 @@ function renderEditor(main, page, token, existing) {
   selectTab("paste");
   const methods = el("section", { class: "panel", id: "methods" }, [
     el("h2", { text: "先放入文章" }),
-    el("p", { class: "hint", text: "三种方式任选一种。读出文字之后，会按本站的赏析版式排好，你再改一改保存。" }),
+    el("p", { class: "hint", text: "三种方式任选一种。读出文字之后，可以选择自动赏析，或按文中已有小标题整理。结果先给你改，不会自动保存。" }),
     tabs,
     panels.file,
     panels.url,
     panels.paste,
+    ready,
   ]);
   main.insertBefore(methods, composer);
   return { showDraft };

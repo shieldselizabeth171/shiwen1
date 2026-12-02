@@ -99,7 +99,7 @@ export async function textFromUpload(bytes, extension) {
   return { text: decodeTextFile(bytes), title: "" };
 }
 
-export async function draftFromUpload(file) {
+export async function preparedUpload(file) {
   const extension = ((file.name || "").split(".").pop() || "").toLowerCase();
   if (!EXTENSIONS.has(extension)) {
     throw new Error("只能上传 Markdown、PDF、Word（.doc、.docx）或纯文本（.txt）。");
@@ -109,19 +109,30 @@ export async function draftFromUpload(file) {
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   const parsed = await textFromUpload(bytes, extension);
-  if ([...parsed.text.trim()].length < 10) {
+  const text = parsed.text.trim();
+  if ([...text].length < 10) {
     throw new Error("没有从这份文档里读出正文。请确认文件里有可选中的文字，或改用粘贴。");
   }
-  const draft = textToDraft(parsed.text, {
-    title: parsed.title || "",
-    badge: "upload",
-    note: "由上传的文档读取。",
-  });
-  if (!draft.title.trim()) draft.title = (file.name || "未命名文稿").replace(/\.[^.]+$/, "");
+  const named = String(parsed.title || "").trim();
+  return {
+    text,
+    extras: {
+      title: named || (file.name || "未命名文稿").replace(/\.[^.]+$/, ""),
+      badge: "upload",
+      note: "由上传的文档读取。",
+      replaceTitle: !named,
+    },
+  };
+}
+
+export async function draftFromUpload(file) {
+  const { text, extras } = await preparedUpload(file);
+  const draft = textToDraft(text, extras);
+  if (!draft.title.trim()) draft.title = extras.title;
   return draft;
 }
 
-export async function draftFromFetched(payload) {
+export async function preparedFetched(payload) {
   const { kind, bytes, finalUrl, contentType } = payload;
   const source = {
     badge: "url",
@@ -131,31 +142,39 @@ export async function draftFromFetched(payload) {
   if (kind === "html") {
     const article = extractArticleFromHtml(decodeHtmlBytes(bytes, contentType));
     if (!article.ok) throw new Error(article.error);
-    return textToDraft(article.text, {
-      ...source,
-      title: article.title,
-      media: article.siteName,
-      date: article.date,
-      author: article.author,
-    });
+    return {
+      text: article.text.trim(),
+      extras: {
+        ...source,
+        title: article.title,
+        media: article.siteName,
+        date: article.date,
+        author: article.author,
+      },
+    };
   }
   if (kind === "pdf") {
     const pdf = await extractPdf(bytes);
     if (pdf.pages > 0 && [...pdf.text].length < 20) {
       throw new Error(`这份 PDF 像是扫描件，提取不到文字。${ALT}`);
     }
-    return textToDraft(pdf.text, { ...source, title: pdf.title, note: "由网页上的 PDF 读取全文。" });
+    return { text: pdf.text.trim(), extras: { ...source, title: pdf.title, note: "由网页上的 PDF 读取全文。" } };
   }
   if (kind === "docx") {
-    return textToDraft(await extractDocx(bytes), { ...source, note: "由网页上的 Word 文档读取全文。" });
+    return { text: (await extractDocx(bytes)).trim(), extras: { ...source, note: "由网页上的 Word 文档读取全文。" } };
   }
   if (kind === "doc") {
-    return textToDraft(await parseLegacyDoc(bytes), { ...source, note: "由网页上的 Word 文档读取全文。" });
+    return { text: (await parseLegacyDoc(bytes)).trim(), extras: { ...source, note: "由网页上的 Word 文档读取全文。" } };
   }
   if (kind === "text") {
-    const text = decodeTextFile(bytes);
-    if ([...text.trim()].length < 80) throw new Error(`这个链接里的文字太短，不能当成全文。${ALT}`);
-    return textToDraft(text, source);
+    const text = decodeTextFile(bytes).trim();
+    if ([...text].length < 80) throw new Error(`这个链接里的文字太短，不能当成全文。${ALT}`);
+    return { text, extras: source };
   }
   throw new Error(`这个链接不是能读取的文章页面或文档。${ALT}`);
+}
+
+export async function draftFromFetched(payload) {
+  const { text, extras } = await preparedFetched(payload);
+  return textToDraft(text, extras);
 }

@@ -7,6 +7,7 @@ export default {
       db: createD1(env.DB),
       ip: request.headers.get("CF-Connecting-IP") || "",
       allowPrivate: false,
+      ai: env.AI,
     });
   },
 };

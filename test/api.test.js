@@ -3,7 +3,7 @@ import test from "node:test";
 import { handle } from "../worker/src/handle.js";
 import { createMemoryDb } from "../worker/src/memory.js";
 
-function call(db, path, { method = "GET", token = "", body, ip = "203.0.113.8" } = {}) {
+function call(db, path, { method = "GET", token = "", body, ip = "203.0.113.8", ai } = {}) {
   return handle(
     new Request(`http://local${path}`, {
       method,
@@ -13,7 +13,7 @@ function call(db, path, { method = "GET", token = "", body, ip = "203.0.113.8" }
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     }),
-    { db, ip, allowPrivate: false },
+    { db, ip, allowPrivate: false, ai },
   );
 }
 
@@ -132,4 +132,133 @@ test("returns fetched html bytes only to the owner", async () => {
   } finally {
     globalThis.fetch = original;
   }
+});
+
+const article = "账要算完，手艺要守住。口号替不了手上的活，批评要换成做法。".repeat(3);
+
+function aiOf(payload, capture) {
+  return {
+    async run(model, input) {
+      if (capture) capture.model = model;
+      if (capture) capture.input = input;
+      if (payload instanceof Error) throw payload;
+      return payload;
+    },
+  };
+}
+
+test("auto appreciation stays in the response until the owner saves", async () => {
+  const db = createMemoryDb();
+  const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "赏析试验" } }));
+  const { id, editToken } = created.data;
+  const capture = {};
+  const ai = aiOf(
+    {
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              title: "模型标题",
+              core: "把判断落到谁来负责。",
+              points: "1. 先写手上的活。",
+              quotes: "「账要算完。」\n——原文",
+              writingTips: "抓住对照。",
+              howToUse: "换成做法。",
+              split: "示例拆法：做到和说到。",
+              question: "人还该把哪一段留在自己手里？",
+            }),
+          },
+        },
+      ],
+    },
+    capture,
+  );
+  const denied = await json(await call(db, "/v1/appreciate", { method: "POST", ai, body: { pageId: id, text: article } }));
+  assert.equal(denied.status, 401);
+  assert.equal(capture.model, undefined);
+
+  const result = await json(
+    await call(db, "/v1/appreciate", {
+      method: "POST",
+      token: editToken,
+      ai,
+      body: { pageId: id, text: article, title: "手里那一下" },
+    }),
+  );
+  assert.equal(result.status, 200);
+  assert.equal(capture.model, "@cf/zai-org/glm-4.7-flash");
+  assert.equal(capture.input.chat_template_kwargs.enable_thinking, false);
+  assert.equal(capture.input.reasoning_effort, null);
+  assert.equal(capture.input.max_completion_tokens, 4096);
+  assert.match(capture.input.messages[1].content, /手里那一下/);
+  assert.equal(result.data.draft.core, "把判断落到谁来负责。");
+  assert.match(result.data.draft.deep.question, /留在自己手里/);
+  const stored = await json(await call(db, `/v1/pages/${id}`));
+  assert.equal(stored.data.page.entries.length, 0);
+});
+
+test("appreciation failure stays in Chinese and does not remove manual use", async () => {
+  const db = createMemoryDb();
+  const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "失败试验" } }));
+  const { id, editToken } = created.data;
+  const missing = await json(
+    await call(db, "/v1/appreciate", { method: "POST", token: editToken, body: { pageId: id, text: article } }),
+  );
+  assert.equal(missing.status, 503);
+  assert.match(missing.data.error, /还没有接上/);
+  assert.match(missing.data.error, /按小标题整理/);
+
+  const quota = await json(
+    await call(db, "/v1/appreciate", {
+      method: "POST",
+      token: editToken,
+      ai: aiOf(new Error("3036: daily free allocation of 10,000 neurons")),
+      body: { pageId: id, text: article },
+    }),
+  );
+  assert.equal(quota.status, 429);
+  assert.match(quota.data.error, /免费自动赏析额度已经用完/);
+  assert.match(quota.data.error, /小标题整理/);
+
+  const broken = await json(
+    await call(db, "/v1/appreciate", {
+      method: "POST",
+      token: editToken,
+      ai: aiOf({ response: "不是 JSON" }),
+      body: { pageId: id, text: article },
+    }),
+  );
+  assert.equal(broken.status, 400);
+  assert.match(broken.data.error, /按小标题整理/);
+});
+
+test("short text does not spend the daily appreciation count", async () => {
+  const db = createMemoryDb();
+  const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "次数试验" } }));
+  const { id, editToken } = created.data;
+  let calls = 0;
+  const ai = {
+    async run() {
+      calls += 1;
+      return { response: { core: "把判断落到谁来负责。", points: "1. 一件事。" } };
+    },
+  };
+  const short = await json(
+    await call(db, "/v1/appreciate", { method: "POST", token: editToken, ai, body: { pageId: id, text: "太短了" } }),
+  );
+  assert.equal(short.status, 400);
+  assert.match(short.data.error, /太短/);
+  assert.equal(calls, 0);
+  for (let index = 0; index < 8; index += 1) {
+    const ok = await json(
+      await call(db, "/v1/appreciate", { method: "POST", token: editToken, ai, body: { pageId: id, text: article } }),
+    );
+    assert.equal(ok.status, 200, ok.data.error);
+  }
+  const blocked = await json(
+    await call(db, "/v1/appreciate", { method: "POST", token: editToken, ai, body: { pageId: id, text: article } }),
+  );
+  assert.equal(blocked.status, 429);
+  assert.match(blocked.data.error, /这个页面今天/);
+  assert.equal(calls, 8);
 });
