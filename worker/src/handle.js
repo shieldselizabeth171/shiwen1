@@ -252,9 +252,9 @@ async function dispatch(request, ctx) {
     if (body.engine === "grok") {
       if (!grokReady(ctx.grok)) throw new PublicError(GROK_NOT_READY, 503);
       const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
-      await limit(db, day, "grok-ip", ipHash, 6, "今天这台网络上请木星写的次数已经用完，请明天再试。你可以改用氢，或按小标题整理。");
-      await limit(db, day, "grok-page", access.page.id, 4, "这个页面今天请木星写的次数已经用完，请明天再试。你可以改用氢，或按小标题整理。");
-      await limit(db, day, "grok-all", "all", 8, "今天全站请木星写的次数已经用完，以免把站长的用量用完。请明天再试，或改用氢、按小标题整理。");
+      await limit(db, day, "grok-ip", ipHash, 6, "今天这台网络上请北辰写的次数已经用完，请明天再试。你可以改用氦，或按小标题整理。");
+      await limit(db, day, "grok-page", access.page.id, 4, "这个页面今天请北辰写的次数已经用完，请明天再试。你可以改用氦，或按小标题整理。");
+      await limit(db, day, "grok-all", "all", 8, "今天全站请北辰写的次数已经用完，以免把站长的用量用完。请明天再试，或改用氦、按小标题整理。");
       const id = crypto.randomUUID();
       const callbackUrl = new URL(`/v1/appreciate-jobs/${id}`, request.url).toString();
       try {
@@ -272,7 +272,7 @@ async function dispatch(request, ctx) {
       } catch (error) {
         if (error instanceof PublicError) throw error;
         if (/no such table/i.test(String(error && error.message))) {
-          throw new PublicError("排队用的表还没有建好。站长需要给数据库加上 appreciate_jobs 表。在那之前，请用氢，或按小标题整理。", 503);
+          throw new PublicError("排队用的表还没有建好。站长需要给数据库加上 appreciate_jobs 表。在那之前，请用氦，或按小标题整理。", 503);
         }
         throw error;
       }
@@ -288,7 +288,7 @@ async function dispatch(request, ctx) {
       } catch (error) {
         await db.finishJob(id, {
           status: "failed",
-          error: error instanceof PublicError ? error.message : "没有叫醒木星。",
+          error: error instanceof PublicError ? error.message : "没有叫醒北辰。",
           draft: null,
           now,
         });
@@ -298,24 +298,24 @@ async function dispatch(request, ctx) {
         ok: true,
         status: "waiting",
         jobId: id,
-        note: "已经叫醒木星。这只表示开始写了，还没写完。网页会等它写回，不会自动保存。",
+        note: "已经叫醒北辰。这只表示开始写了，还没写完。网页会等它写回，不会自动保存。",
       });
     }
     if (!ctx.ai || typeof ctx.ai.run !== "function") {
       throw new PublicError(
-        "氢还没有接上。站长需要给保存服务加上 Workers AI 再部署一次。你仍可以按小标题整理。",
+        "氦还没有接上。站长需要给保存服务加上 Workers AI 再部署一次。你仍可以按小标题整理。",
         503,
       );
     }
     const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
-    await limit(db, day, "appreciate-ip", ipHash, 12, "今天这台网络上请氢写的次数已经用完，请明天再试。你仍可以按小标题整理。");
+    await limit(db, day, "appreciate-ip", ipHash, 12, "今天这台网络上请氦写的次数已经用完，请明天再试。你仍可以按小标题整理。");
     await limit(
       db,
       day,
       "appreciate-page",
       access.page.id,
       8,
-      "这个页面今天请氢写的次数已经用完，请明天再试。你仍可以按小标题整理。",
+      "这个页面今天请氦写的次数已经用完，请明天再试。你仍可以按小标题整理。",
     );
     await limit(
       db,
@@ -323,7 +323,7 @@ async function dispatch(request, ctx) {
       "appreciate-all",
       "all",
       24,
-      "今天全站请氢写的次数已经用完，请明天再试。你仍可以按小标题整理。",
+      "今天全站请氦写的次数已经用完，请明天再试。你仍可以按小标题整理。",
     );
     const draft = await appreciateArticle(ctx.ai, { text: article, title });
     return json({ ok: true, draft });
