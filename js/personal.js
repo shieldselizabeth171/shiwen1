@@ -1,7 +1,7 @@
 import { api, apiBase, ApiError } from "./api.js";
 import { el } from "./dom.js";
 import { preparedFetched, preparedUpload } from "./files.js";
-import { applyAppreciation, emptyDraft, textToDraft } from "./fields.js";
+import { applyAppreciation, emptyDraft, headingArrangement, textToDraft } from "./fields.js";
 import { renderEntry } from "./render.js";
 import { cleanName, PublicError, validateEntry } from "../worker/src/validate.js";
 
@@ -491,6 +491,8 @@ function renderEditor(main, page, token, existing) {
     }
   });
 
+  const draftNote = el("div", { id: "draft-note" });
+  form.prepend(draftNote);
   const composer = el("div", { id: "composer" }, [form]);
   if (!existing) composer.hidden = true;
 
@@ -499,8 +501,10 @@ function renderEditor(main, page, token, existing) {
     composer.hidden = false;
     preview.hidden = false;
     main.querySelector("#preview-heading").hidden = false;
-    status.replaceChildren(message(note, "ok"));
+    draftNote.replaceChildren(message(note, "ok"));
+    status.replaceChildren();
     refresh();
+    draftNote.scrollIntoView({ block: "nearest" });
     form.querySelector("[name=title]").focus();
   }
 
@@ -555,12 +559,27 @@ function renderEditor(main, page, token, existing) {
 
   function stage(text, extras) {
     article = { text: String(text || "").trim(), extras };
+    const found = headingArrangement(article.text);
+    if (found.auto) {
+      ready.hidden = true;
+      showDraft(
+        textToDraft(article.text, article.extras),
+        `已识别小标题：${found.labels.join("、")}。请核对后保存。`,
+      );
+      return true;
+    }
+    composer.hidden = true;
+    preview.hidden = true;
+    main.querySelector("#preview-heading").hidden = true;
+    draftNote.replaceChildren();
+    status.replaceChildren();
     const count = [...article.text].length;
     const title = extras.title ? `标题暂记为「${extras.title}」。` : "";
     readSummary.textContent = `已读取约 ${count} 字。${title}请选择下方一种整理方式。`;
     ready.hidden = false;
     readyStatus.replaceChildren();
     ready.scrollIntoView({ block: "nearest" });
+    return false;
   }
 
   function runManual() {
@@ -662,8 +681,10 @@ async function runAuto() {
     if (!file) return;
     try {
       const loaded = await preparedUpload(file);
-      stage(loaded.text, loaded.extras);
-      fileStatus.append(message("已经从文档里读出文字。请核对是否为全文，再选择整理方式。", "ok"));
+      const arranged = stage(loaded.text, loaded.extras);
+      if (!arranged) {
+        fileStatus.append(message("已从文档中读出文字。请核对是否为全文，再选择整理方式。", "ok"));
+      }
     } catch (error) {
       fileStatus.append(message(error.message || "未能读取此文档。"));
     }
@@ -698,8 +719,10 @@ async function runAuto() {
       const contentType = response.headers.get("X-Upstream-Content-Type") || "";
       const bytes = new Uint8Array(await response.arrayBuffer());
       const loaded = await preparedFetched({ kind, bytes, finalUrl, contentType });
-      stage(loaded.text, loaded.extras);
-      urlStatus.append(message("已经读到全文。请核对内容，再选择整理方式。", "ok"));
+      const arranged = stage(loaded.text, loaded.extras);
+      if (!arranged) {
+        urlStatus.append(message("已读到全文。请核对内容，再选择整理方式。", "ok"));
+      }
     } catch (error) {
       const text = error instanceof ApiError ? error.message : error.message;
       urlStatus.append(message(text || "没有读到全文。请改用上传文档，或直接粘贴正文。"));
@@ -710,7 +733,7 @@ async function runAuto() {
 
   const paste = area("paste", "", 12);
   paste.id = "paste-text";
-  paste.placeholder = "请在此粘贴或输入。读入后可选择自动赏析，或按文中已有小标题整理。";
+  paste.placeholder = "请在此粘贴或输入正文。读入后若识别出至少两个赏析小标题，将自动填入对应栏目。";
   const usePaste = el("button", { class: "btn btn-primary", type: "button", id: "use-paste", text: "使用这段文字" });
   const pasteStatus = el("div");
   usePaste.addEventListener("click", () => {
@@ -732,7 +755,7 @@ async function runAuto() {
       urlStatus,
     ]),
     paste: el("div", { role: "tabpanel", id: "panel-paste" }, [
-      el("p", { class: "hint", text: "请在此粘贴正文，或直接输入。点击「使用这段文字」后，再选择自动赏析或按小标题整理。" }),
+      el("p", { class: "hint", text: "请在此粘贴正文，或直接输入。点击「使用这段文字」后，若识别出至少两个赏析小标题，将直接填入对应栏目；否则再选择启明、北辰，或按小标题整理。" }),
       paste,
       el("div", { class: "actions" }, [usePaste]),
       pasteStatus,
@@ -761,7 +784,7 @@ async function runAuto() {
   selectTab("paste");
   const methods = el("section", { class: "panel", id: "methods" }, [
     el("h2", { text: "导入文章" }),
-    el("p", { class: "hint", text: "三种方式任选其一。读出文字后，可选择自动赏析，或按文中已有小标题整理。结果可供核对、修改，不会自动保存。" }),
+    el("p", { class: "hint", text: "三种方式任选其一。读入后若识别出至少两个赏析小标题，将直接填入对应栏目，供核对后保存；否则可选择启明、北辰，或按小标题整理。结果不会自动保存。" }),
     tabs,
     panels.file,
     panels.url,
