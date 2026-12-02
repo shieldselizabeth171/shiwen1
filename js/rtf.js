@@ -8,7 +8,7 @@ function decodeHexByte(buffer, codepage) {
 export function rtfToText(bytes) {
   const source = new TextDecoder("latin1").decode(bytes);
   if (!source.includes("{\\rtf")) {
-    throw new Error("这份 .doc 没有读出正文。可以在 Word 里另存为 .docx 或 .txt，再上传。");
+    throw new Error("该 .doc 未能读出正文。请在 Word 中另存为 .docx 或 .txt 后再上传。");
   }
   const codepage = /\\ansicpg(\d+)/.exec(source)?.[1] || "1252";
   let out = "";

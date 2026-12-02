@@ -12,7 +12,7 @@ export class ApiError extends Error {
 
 async function request(path, { method = "GET", token = "", json, raw = false } = {}) {
   const base = apiBase();
-  if (!base) throw new ApiError("个人页面的保存服务还没有接上。", 0);
+  if (!base) throw new ApiError("个人页面的保存服务尚未配置。", 0);
   const headers = {};
   if (token) headers.Authorization = `Bearer ${encodeURIComponent(token)}`;
   let body;
@@ -24,13 +24,13 @@ async function request(path, { method = "GET", token = "", json, raw = false } =
   try {
     response = await fetch(`${base}${path}`, { method, headers, body });
   } catch {
-    throw new ApiError("没有连上保存服务。请检查网络，或等站长把服务接上。", 0);
+    throw new ApiError("未能连接保存服务。请检查网络，或等待管理员完成配置。", 0);
   }
   const type = response.headers.get("content-type") || "";
   if (raw && response.ok && !type.includes("json")) return response;
   const data = type.includes("json") ? await response.json().catch(() => ({})) : {};
   if (!response.ok || data.ok === false) {
-    throw new ApiError(data.error || "没有完成这次操作。如果是在读取网页，请改用上传或粘贴。", response.status);
+    throw new ApiError(data.error || "本次操作未能完成。若正在读取网页，请改用上传或粘贴。", response.status);
   }
   return data;
 }

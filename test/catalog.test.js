@@ -37,7 +37,7 @@ test("the public catalog still lists only the original essays", () => {
   const index = read("index.html");
   const found = [...index.matchAll(/essays\/([a-z0-9-]+\.html)/g)].map((match) => match[1]);
   assert.deepEqual(found, essays);
-  assert.match(index, /现收 22 则/);
+  assert.match(index, /目前收录 22 则/);
   assert.equal(index.includes("p.html?id"), false);
   assert.equal(index.includes("editToken"), false);
   for (const name of ["about.html", "essays/kewen.html", "hedu/20261202.html"]) {

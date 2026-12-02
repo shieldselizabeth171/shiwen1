@@ -1,6 +1,6 @@
 import { Readability } from "./vendor/Readability.js";
 
-const ALT = "请改用上传文档，或把正文直接粘贴过来。";
+const ALT = "请改用上传文档，或直接粘贴正文。";
 const PAYWALL = /请登录|登录后继续|登录后阅读|登录查看全文|会员专享|付费内容|订阅后|试读结束|试读已结束|以下内容仅对|打开\s*App\s*阅读|剩余\s*\d+\s*%|subscribe to continue|sign in to read/i;
 
 function fail(error) {
@@ -119,28 +119,28 @@ function assess(input) {
   const pageText = normalize(input.pageText);
   const description = normalize(input.description);
   if ((text.match(/\uFFFD/g) || []).length > 8) {
-    return fail(`网页的文字编码没有读对，正文是乱码。${ALT}`);
+    return fail(`网页文字编码未能正确识别，正文为乱码。${ALT}`);
   }
   if ([...text].length < 80) {
     if ((input.htmlLength || 0) > 20000 && [...pageText].length < 250) {
-      return fail(`这个网页的正文是用脚本临时生成的，这里读不到全文。${ALT}`);
+      return fail(`该网页正文由脚本临时生成，此处无法读取全文。${ALT}`);
     }
-    return fail(`没有读到这篇文章的全文，只拿到很短的一段。${ALT}`);
+    return fail(`未能读到全文，只获取到很短的一段。${ALT}`);
   }
   if ([...description].length > 40 && [...text].length < [...description].length * 1.35) {
-    return fail(`网页只给出了摘要，没有给出全文。${ALT}`);
+    return fail(`网页只提供了摘要，没有提供全文。${ALT}`);
   }
   if (PAYWALL.test(text) && [...text].length < 1800) {
-    return fail(`读到的正文里夹着登录或付费提示，不能把它当成全文。${ALT}`);
+    return fail(`读到的正文中含有登录或付费提示，不能视为全文。${ALT}`);
   }
   if (PAYWALL.test(pageText) && [...text].length < 900) {
-    return fail(`这篇文章看起来需要登录或付费，这里没有拿到全文。${ALT}`);
+    return fail(`这篇文章可能需要登录或付费，此处未能获取全文。${ALT}`);
   }
   if (/展开全文|查看全文|阅读全文|剩余内容/.test(pageText) && [...text].length < 700 && sentences(text) < 5) {
-    return fail(`只读到了文章的开头，后面的正文没有出现在页面里。${ALT}`);
+    return fail(`只读到文章开头，后续正文未出现在页面中。${ALT}`);
   }
   if (sentences(text) < 2 && [...text].length < 280) {
-    return fail(`读到的文字不像一篇完整文章。${ALT}`);
+    return fail(`读到的文字不像一篇完整的文章。${ALT}`);
   }
   const lines = text
     .split(/\n+/)
@@ -148,10 +148,10 @@ function assess(input) {
     .filter(Boolean);
   const shortLines = lines.filter((line) => [...line].length < 16).length;
   if (lines.length > 8 && shortLines / lines.length > 0.62 && sentences(text) < 4) {
-    return fail(`这个页面更像目录或链接列表，没有读到一篇完整的文章。${ALT}`);
+    return fail(`该页面更像目录或链接列表，未能读到一篇完整的文章。${ALT}`);
   }
   if ([...pageText].length > [...text].length * 2.4 && [...text].length < 650 && sentences(text) < 5) {
-    return fail(`只读到了文章的开头，后面的正文没有出现在页面里。${ALT}`);
+    return fail(`只读到文章开头，后续正文未出现在页面中。${ALT}`);
   }
   return {
     ok: true,

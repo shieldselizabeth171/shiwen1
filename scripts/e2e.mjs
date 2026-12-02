@@ -243,7 +243,7 @@ try {
   await guest.click("summary");
   await guest.type("#restore-key", "this-is-not-the-real-edit-key");
   await guest.click("#restore-button");
-  await guest.waitForFunction(() => document.body.innerText.includes("密码不对"));
+  await guest.waitForFunction(() => document.body.innerText.includes("密码不正确"));
   if (await guest.$("#save-entry")) throw new Error("wrong key opened the editor");
   await guest.screenshot({ path: `${shots}/personal-readonly.png`, fullPage: true });
 
@@ -355,7 +355,7 @@ try {
   if (indexText.includes("私人测试标题甲乙丙") || indexText.includes("小满的私人笔记")) {
     throw new Error("personal content leaked into the catalog");
   }
-  if (!indexText.includes("现收 22 则")) throw new Error("catalog changed");
+  if (!indexText.includes("目前收录 22 则")) throw new Error("catalog changed");
   await page.screenshot({ path: `${shots}/public-catalog.png`, fullPage: false });
   await page.goto(`${origin}/essays/kewen.html`);
   await page.waitForSelector("h1");

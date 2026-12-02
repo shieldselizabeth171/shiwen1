@@ -49,15 +49,15 @@ export async function extractDocx(bytes) {
     files = await unzip(bytes);
   } catch (error) {
     if (error instanceof Error && /[\u4e00-\u9fff]/.test(error.message)) throw error;
-    throw new Error("这份 Word 文档没有打开。请另存为 .docx 或 .txt 再上传。");
+    throw new Error("该 Word 文档未能打开。请另存为 .docx 或 .txt 后再上传。");
   }
   let xmlBytes = files.get("word/document.xml");
   if (!xmlBytes && files.get("[Content_Types].xml")) {
     const name = mainPartName(files.get("[Content_Types].xml"));
     if (name) xmlBytes = files.get(name);
   }
-  if (!xmlBytes) throw new Error("这份 Word 文档里没有找到正文。");
+  if (!xmlBytes) throw new Error("该 Word 文档中未找到正文。");
   const text = docxXmlToText(new TextDecoder("utf-8").decode(xmlBytes));
-  if (!text) throw new Error("这份 Word 文档里没有找到正文。");
+  if (!text) throw new Error("该 Word 文档中未找到正文。");
   return text;
 }

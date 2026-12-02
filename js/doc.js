@@ -6,7 +6,7 @@ const FREESECT = 0xffffffff;
 const FATSECT = 0xfffffffd;
 const NOSTREAM = 0xffffffff;
 
-const DOC_ERROR = "这份 .doc 没有读出正文。可以在 Word 里另存为 .docx 或 .txt，再上传。";
+const DOC_ERROR = "该 .doc 未能读出正文。请在 Word 中另存为 .docx 或 .txt 后再上传。";
 
 function fail() {
   throw new Error(DOC_ERROR);

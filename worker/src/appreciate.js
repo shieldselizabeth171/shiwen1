@@ -183,7 +183,7 @@ export function parseModelResult(result) {
   try {
     parsed = content && typeof content === "object" ? content : parseJsonObject(content);
   } catch {
-    throw new PublicError("自动赏析没有按栏目写出来。请再试一次，或改用按小标题整理。");
+    throw new PublicError("自动赏析未能按栏目生成。请再试一次，或改为按小标题整理。");
   }
   const obj = unwrap(parsed);
   const deep = deepSource(obj);
@@ -204,7 +204,7 @@ export function parseModelResult(result) {
     },
   };
   if (!draft.core || chars(draft.core) < 8) {
-    throw new PublicError("自动赏析没有把核心观点写出来。请再试一次，或改用按小标题整理。");
+    throw new PublicError("自动赏析未能写出核心观点。请再试一次，或改为按小标题整理。");
   }
   return draft;
 }
@@ -217,49 +217,49 @@ function aiFailure(error) {
   if (/3036|daily free allocation|10,000 neurons|10000 neurons|Account limited/i.test(blob)) {
     console.error("appreciate failed", "quota");
     return new PublicError(
-      "今天的免费自动赏析额度已经用完，请明天再试（免费额度按 UTC 零点恢复）。你仍可以按文中小标题整理，或自己写入栏目。",
+      "今日的免费自动赏析额度已经用完，请明日再试（免费额度于国际标准时间零点恢复）。仍可按文中小标题整理，或自行填写栏目。",
       429,
     );
   }
   if (/3040|capacity temporarily exceeded|Out of capacity/i.test(blob)) {
     console.error("appreciate failed", "capacity");
-    return new PublicError("自动赏析这会儿太忙，没有写成。请过几分钟再试。你仍可以按小标题整理。", 429);
+    return new PublicError("自动赏析当前繁忙，未能完成。请稍后再试。仍可按小标题整理。", 429);
   }
   if (/3007|3008|\btimeout\b|timed out/i.test(blob)) {
     console.error("appreciate failed", "timeout");
-    return new PublicError("自动赏析等得太久，这次没有写成。可以把文章缩短一些再试，或改用按小标题整理。", 408);
+    return new PublicError("自动赏析等待超时，本次未能完成。可将文章适当缩短后再试，或改为按小标题整理。", 408);
   }
   if (/5035|Workers Paid|requires a paid/i.test(blob)) {
     console.error("appreciate failed", "paid");
-    return new PublicError("当前模型不能在免费额度里调用。请改用按小标题整理。不必为此升级付费套餐。", 403);
+    return new PublicError("当前模型无法在免费额度内调用。请改为按小标题整理。无须为此升级付费套餐。", 403);
   }
   console.error("appreciate failed", "other");
-  return new PublicError("自动赏析这次没有写成。请稍后再试，或改用按小标题整理。", 502);
+  return new PublicError("自动赏析本次未能完成。请稍后再试，或改为按小标题整理。", 502);
 }
 
 export function assertAppreciable(text) {
   const article = String(text || "").replace(new RegExp(String.fromCharCode(0), "g"), "").trim();
   const count = chars(article);
   if (count < MIN_ARTICLE_CHARS) {
-    throw new PublicError("这篇太短，自动赏析写不起来。请换一篇完整的文章，或改用按小标题整理。");
+    throw new PublicError("这篇文章太短，无法生成自动赏析。请更换一篇完整文章，或改为按小标题整理。");
   }
   if (count > MAX_ARTICLE_CHARS) {
-    throw new PublicError("这篇文章太长，自动赏析读不完。请删到一万六千字以内再试，或改用按小标题整理。");
+    throw new PublicError("这篇文章过长，自动赏析无法读完。请删至一万六千字以内再试，或改为按小标题整理。");
   }
   return article;
 }
 
 export async function appreciateArticle(ai, { text, title = "" } = {}) {
   if (!ai || typeof ai.run !== "function") {
-    throw new PublicError("自动赏析还没有接上。站长需要给保存服务加上 Workers AI 再部署一次。你仍可以按文中小标题整理。", 503);
+    throw new PublicError("启明尚未配置。请管理员为保存服务启用 Workers AI 并重新部署。在此之前，仍可按文中小标题整理。", 503);
   }
   const article = String(text || "").replace(/\u0000/g, "").trim();
   const count = chars(article);
   if (count < MIN_ARTICLE_CHARS) {
-    throw new PublicError("这篇太短，自动赏析写不起来。请换一篇完整的文章，或改用按小标题整理。");
+    throw new PublicError("这篇文章太短，无法生成自动赏析。请更换一篇完整文章，或改为按小标题整理。");
   }
   if (count > MAX_ARTICLE_CHARS) {
-    throw new PublicError("这篇文章太长，自动赏析读不完。请删到一万六千字以内再试，或改用按小标题整理。");
+    throw new PublicError("这篇文章过长，自动赏析无法读完。请删至一万六千字以内再试，或改为按小标题整理。");
   }
   const heading = clamp(title, 120);
   const user = `${heading ? `标题：${heading}\n\n` : ""}原文：\n${article}`;

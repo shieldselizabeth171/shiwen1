@@ -22,31 +22,31 @@ async function inflateRaw(bytes) {
 
 async function readLocal(bytes, offset, method, compressedSize) {
   if (offset + 30 > bytes.length || u32(bytes, offset) !== 0x04034b50) {
-    throw fail("这个压缩包读不开。");
+    throw fail("该压缩包无法读取。");
   }
   const nameLength = u16(bytes, offset + 26);
   const extraLength = u16(bytes, offset + 28);
   const start = offset + 30 + nameLength + extraLength;
-  if (start + compressedSize > bytes.length) throw fail("这个压缩包读不开。");
+  if (start + compressedSize > bytes.length) throw fail("该压缩包无法读取。");
   const slice = bytes.subarray(start, start + compressedSize);
   if (method === 0) return slice;
   if (method === 8) return inflateRaw(slice);
-  throw fail("这份文档的压缩方式读不了，请另存一次再上传。");
+  throw fail("该文档的压缩方式无法读取，请另存后重新上传。");
 }
 
 export async function unzip(bytes) {
   if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
   const eocd = findEocd(bytes);
-  if (eocd < 0) throw fail("这个压缩包读不开。");
+  if (eocd < 0) throw fail("该压缩包无法读取。");
   const count = u16(bytes, eocd + 10);
   const directoryOffset = u32(bytes, eocd + 16);
-  if (count > MAX_ENTRIES) throw fail("文档里的部件太多，没有继续读取。");
+  if (count > MAX_ENTRIES) throw fail("文档中的部件过多，已停止读取。");
   const files = new Map();
   let cursor = directoryOffset;
   let total = 0;
   for (let index = 0; index < count; index += 1) {
     if (cursor + 46 > bytes.length || u32(bytes, cursor) !== 0x02014b50) {
-      throw fail("这个压缩包读不开。");
+      throw fail("该压缩包无法读取。");
     }
     const method = u16(bytes, cursor + 10);
     const compressedSize = u32(bytes, cursor + 20);
@@ -58,10 +58,10 @@ export async function unzip(bytes) {
     const name = new TextDecoder().decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
     cursor += 46 + nameLength + extraLength + commentLength;
     if (uncompressedSize === 0xffffffff || compressedSize === 0xffffffff) {
-      throw fail("这份文档的打包方式读不了，请另存一次再上传。");
+      throw fail("该文档的打包方式无法读取，请另存后重新上传。");
     }
     total += uncompressedSize;
-    if (total > MAX_TOTAL) throw fail("文档解压后太大，没有继续读取。");
+    if (total > MAX_TOTAL) throw fail("文档解压后体积过大，已停止读取。");
     files.set(name.replace(/\\/g, "/"), await readLocal(bytes, localOffset, method, compressedSize));
   }
   return files;

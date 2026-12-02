@@ -112,7 +112,7 @@ function sourceBox(entry) {
     box.append(line);
   }
   if (entry.groupLabel) box.append(el("p", { text: `组别：${entry.groupLabel}` }));
-  if (!box.childNodes.length) box.append(el("p", { text: "这是一则自己整理的赏析。" }));
+  if (!box.childNodes.length) box.append(el("p", { text: "本则由作者自行整理。" }));
   return box;
 }
 

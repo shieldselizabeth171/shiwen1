@@ -68,11 +68,11 @@ function routeOf(pathname) {
 
 async function readJson(request) {
   const text = await request.text();
-  if (text.length > MAX_JSON) throw new PublicError("内容太长，没有保存。", 413);
+  if (text.length > MAX_JSON) throw new PublicError("内容过长，未予保存。", 413);
   try {
     return text ? JSON.parse(text) : {};
   } catch {
-    throw new PublicError("提交的内容不是有效的数据。");
+    throw new PublicError("提交的内容格式不正确。");
   }
 }
 
@@ -95,22 +95,22 @@ async function editAllowed(db, page, token) {
 }
 
 async function owner(db, pageId, token, { required }) {
-  if (!UUID.test(pageId)) throw new PublicError("没有找到这个页面。链接可能抄错了。", 404);
+  if (!UUID.test(pageId)) throw new PublicError("未找到该页面。链接可能有误。", 404);
   const page = await db.getPage(pageId);
-  if (!page) throw new PublicError("没有找到这个页面。链接可能抄错了。", 404);
+  if (!page) throw new PublicError("未找到该页面。链接可能有误。", 404);
   if (!token) {
-    if (required) throw new PublicError("只有建立这个页面的人可以修改。", 401);
+    if (required) throw new PublicError("只有本页创建者可以修改。", 401);
     return { page, canEdit: false, tokenStatus: "absent" };
   }
   const canEdit = await editAllowed(db, page, token);
-  if (!canEdit && required) throw new PublicError("密码不对，没有改动这一页。", 403);
+  if (!canEdit && required) throw new PublicError("密码不正确，本页未作修改。", 403);
   return { page, canEdit, tokenStatus: canEdit ? "ok" : "bad" };
 }
 
 function publicEntry(row) {
   const data = row.data && typeof row.data === "object" ? row.data : {};
   return {
-    title: "（这条读不出来）",
+    title: "（本条无法读取）",
     badge: "own",
     compiledAt: "",
     groupLabel: "",
@@ -153,7 +153,7 @@ async function readLimited(response) {
     total += value.byteLength;
     if (total > MAX_FETCH) {
       await reader.cancel();
-      throw new PublicError("这个页面太大，没有读完。请改用上传文档，或把正文直接粘贴过来。");
+      throw new PublicError("页面过大，未能读完。请改用上传文档，或直接粘贴正文。");
     }
     chunks.push(value);
   }
@@ -196,31 +196,31 @@ async function fetchUpstream(rawUrl, allowPrivate) {
         },
       });
     } catch {
-      throw new PublicError("没有打开这个网页。请检查链接，或改用上传、粘贴。", 502);
+      throw new PublicError("未能打开该网页。请检查链接，或改用上传、粘贴。", 502);
     }
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get("location");
-      if (!location) throw new PublicError("网页跳转没有目标，没有读到正文。");
+      if (!location) throw new PublicError("网页跳转缺少目标地址，未能读到正文。");
       current = assertPublicHttpUrl(new URL(location, current).toString(), { allowPrivate });
       if (response.body) await response.body.cancel();
       continue;
     }
     if (response.status < 200 || response.status >= 300) {
       if (response.body) await response.body.cancel();
-      throw new PublicError(`网页没有打开（HTTP ${response.status}）。请确认链接能直接看到全文，或改用上传、粘贴。`);
+      throw new PublicError(`网页未能打开（HTTP ${response.status}）。请确认链接可直接查看全文，或改用上传、粘贴。`);
     }
     const declared = Number(response.headers.get("content-length") || 0);
     if (declared > MAX_FETCH) {
       if (response.body) await response.body.cancel();
-      throw new PublicError("这个页面太大，没有读完。请改用上传文档，或把正文直接粘贴过来。");
+      throw new PublicError("页面过大，未能读完。请改用上传文档，或直接粘贴正文。");
     }
     const bytes = await readLimited(response);
     const contentType = response.headers.get("content-type") || "";
     const kind = kindOf(contentType, bytes, current);
-    if (!kind) throw new PublicError("这个链接不是能读取的文章页面或文档。请改用上传或粘贴。");
+    if (!kind) throw new PublicError("该链接不是可读取的文章页面或文档。请改用上传或粘贴。");
     return { url: current.toString(), contentType, bytes, kind };
   }
-  throw new PublicError("网页跳转太多次，没有读到正文。");
+  throw new PublicError("网页跳转次数过多，未能读到正文。");
 }
 
 async function dispatch(request, ctx) {
@@ -238,11 +238,11 @@ async function dispatch(request, ctx) {
     const name = cleanName(body.name);
     const password = cleanPassword(body.password);
     const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
-    await limit(db, day, "create", ipHash, 20, "今天在这台网络上新建页面的次数已经用完，请明天再试。");
-    await limit(db, day, "create", "all", 300, "今天新建页面的次数已经用完，请明天再试。");
+    await limit(db, day, "create", ipHash, 20, "今日当前网络新建页面的次数已用完，请明日再试。");
+    await limit(db, day, "create", "all", 300, "今日新建页面的次数已用完，请明日再试。");
     const lookup = await passwordLookup(password);
     if (await db.passwordTaken(lookup)) {
-      throw new PublicError("这个密码已经有人用了，请换一个。", 409);
+      throw new PublicError("该密码已被使用，请更换。", 409);
     }
     const id = crypto.randomUUID();
     const editToken = randomToken();
@@ -252,7 +252,7 @@ async function dispatch(request, ctx) {
       await db.createPage({ id, name, tokenHash, now, passwordHash: lookup, keyWrap });
     } catch (error) {
       if (/UNIQUE|constraint/i.test(String(error && error.message))) {
-        throw new PublicError("这个密码已经有人用了，请换一个。", 409);
+        throw new PublicError("该密码已被使用，请更换。", 409);
       }
       throw error;
     }
@@ -264,8 +264,8 @@ async function dispatch(request, ctx) {
     const token = bearer(request);
     const access = await owner(db, String(body.pageId || ""), token, { required: true });
     const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
-    await limit(db, day, "fetch-ip", ipHash, 80, "今天读取网页的次数已经用完，请明天再试，或改用上传、粘贴。");
-    await limit(db, day, "fetch-page", access.page.id, 40, "这个页面今天读取链接的次数已经用完，请改用上传或粘贴。");
+    await limit(db, day, "fetch-ip", ipHash, 80, "今日读取网页的次数已用完，请明日再试，或改用上传、粘贴。");
+    await limit(db, day, "fetch-page", access.page.id, 40, "本页今日读取链接的次数已用完，请改用上传或粘贴。");
     if (typeof body.url !== "string" || body.url.length > 2000) {
       throw new PublicError("请输入完整的网址，以 http:// 或 https:// 开头。");
     }
@@ -292,9 +292,9 @@ async function dispatch(request, ctx) {
     if (body.engine === "grok") {
       if (!grokReady(ctx.grok)) throw new PublicError(GROK_NOT_READY, 503);
       const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
-      await limit(db, day, "grok-ip", ipHash, 6, "今天这台网络上请北辰写的次数已经用完，请明天再试。你可以改用启明，或按小标题整理。");
-      await limit(db, day, "grok-page", access.page.id, 4, "这个页面今天请北辰写的次数已经用完，请明天再试。你可以改用启明，或按小标题整理。");
-      await limit(db, day, "grok-all", "all", 8, "今天全站请北辰写的次数已经用完，以免把站长的用量用完。请明天再试，或改用启明、按小标题整理。");
+      await limit(db, day, "grok-ip", ipHash, 6, "今日当前网络请求北辰撰写的次数已用完，请明日再试。可改用启明，或按小标题整理。");
+      await limit(db, day, "grok-page", access.page.id, 4, "本页今日请求北辰撰写的次数已用完，请明日再试。可改用启明，或按小标题整理。");
+      await limit(db, day, "grok-all", "all", 8, "今日全站请求北辰撰写的次数已用完，以免用尽管理员的额度。请明日再试，或改用启明、按小标题整理。");
       const id = crypto.randomUUID();
       const callbackUrl = new URL(`/v1/appreciate-jobs/${id}`, request.url).toString();
       try {
@@ -312,7 +312,7 @@ async function dispatch(request, ctx) {
       } catch (error) {
         if (error instanceof PublicError) throw error;
         if (/no such table/i.test(String(error && error.message))) {
-          throw new PublicError("排队用的表还没有建好。站长需要给数据库加上 appreciate_jobs 表。在那之前，请用启明，或按小标题整理。", 503);
+          throw new PublicError("排队所需的数据表尚未建立。请管理员在数据库中添加 appreciate_jobs 表。在此之前，请使用启明，或按小标题整理。", 503);
         }
         throw error;
       }
@@ -328,7 +328,7 @@ async function dispatch(request, ctx) {
       } catch (error) {
         await db.finishJob(id, {
           status: "failed",
-          error: error instanceof PublicError ? error.message : "没有叫醒北辰。",
+          error: error instanceof PublicError ? error.message : "未能通知北辰开始撰写。",
           draft: null,
           now,
         });
@@ -338,24 +338,24 @@ async function dispatch(request, ctx) {
         ok: true,
         status: "waiting",
         jobId: id,
-        note: "已经叫醒北辰。这只表示开始写了，还没写完。网页会等它写回，不会自动保存。",
+        note: "已通知北辰开始撰写。这只表示已经开始，尚未完成。网页将等待回传，不会自动保存。",
       });
     }
     if (!ctx.ai || typeof ctx.ai.run !== "function") {
       throw new PublicError(
-        "启明还没有接上。站长需要给保存服务加上 Workers AI 再部署一次。你仍可以按小标题整理。",
+        "启明尚未配置。请管理员为保存服务启用 Workers AI 并重新部署。在此之前，仍可按小标题整理。",
         503,
       );
     }
     const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
-    await limit(db, day, "appreciate-ip", ipHash, 12, "今天这台网络上请启明写的次数已经用完，请明天再试。你仍可以按小标题整理。");
+    await limit(db, day, "appreciate-ip", ipHash, 12, "今日当前网络请求启明撰写的次数已用完，请明日再试。仍可按小标题整理。");
     await limit(
       db,
       day,
       "appreciate-page",
       access.page.id,
       8,
-      "这个页面今天请启明写的次数已经用完，请明天再试。你仍可以按小标题整理。",
+      "本页今日请求启明撰写的次数已用完，请明日再试。仍可按小标题整理。",
     );
     await limit(
       db,
@@ -363,18 +363,18 @@ async function dispatch(request, ctx) {
       "appreciate-all",
       "all",
       24,
-      "今天全站请启明写的次数已经用完，请明天再试。你仍可以按小标题整理。",
+      "今日全站请求启明撰写的次数已用完，请明日再试。仍可按小标题整理。",
     );
     const draft = await appreciateArticle(ctx.ai, { text: article, title });
     return json({ ok: true, draft });
   }
 
   if (route.name === "appreciate-job" && request.method === "GET") {
-    if (!UUID.test(route.jobId)) throw new PublicError("没有找到这次赏析。", 404);
+    if (!UUID.test(route.jobId)) throw new PublicError("未找到本次赏析。", 404);
     const pageId = url.searchParams.get("pageId") || "";
     const access = await owner(db, pageId, bearer(request), { required: true });
     const job = await db.getJob(route.jobId);
-    if (!job || job.pageId !== access.page.id) throw new PublicError("没有找到这次赏析。", 404);
+    if (!job || job.pageId !== access.page.id) throw new PublicError("未找到本次赏析。", 404);
     return json({
       ok: true,
       status: job.status,
@@ -384,20 +384,20 @@ async function dispatch(request, ctx) {
   }
 
   if (route.name === "appreciate-job" && request.method === "POST") {
-    if (!UUID.test(route.jobId)) throw new PublicError("没有找到这次赏析。", 404);
+    if (!UUID.test(route.jobId)) throw new PublicError("未找到本次赏析。", 404);
     const secret = bearer(request);
     const expected = String(ctx.grok?.callbackSecret || "");
     if (!secret || !expected || !safeEqual(secret, expected)) {
-      throw new PublicError("写回密钥不对，没有收下这次赏析。", 401);
+      throw new PublicError("写回密钥不正确，未接收本次赏析。", 401);
     }
     const job = await db.getJob(route.jobId);
-    if (!job) throw new PublicError("没有找到这次赏析。", 404);
+    if (!job) throw new PublicError("未找到本次赏析。", 404);
     const body = await readJson(request);
     let draft;
     try {
       draft = draftFromCallback(body);
     } catch (error) {
-      const message = error instanceof PublicError ? error.message : "写回的内容没有按栏目分开。";
+      const message = error instanceof PublicError ? error.message : "回传内容未能按栏目分开。";
       await db.finishJob(route.jobId, { status: "failed", error: message, draft: null, now });
       throw error instanceof PublicError ? error : new PublicError(message);
     }
@@ -405,9 +405,9 @@ async function dispatch(request, ctx) {
     return json({ ok: true });
   }
 
-  if (route.name !== "page") return json({ ok: false, error: "没有这个地址。" }, 404);
+  if (route.name !== "page") return json({ ok: false, error: "未找到该地址。" }, 404);
   if (route.entryId && !UUID.test(route.entryId)) {
-    throw new PublicError("没有找到这一则。", 404);
+    throw new PublicError("未找到本则赏析。", 404);
   }
 
   if (!route.entries && request.method === "GET") {
@@ -433,7 +433,7 @@ async function dispatch(request, ctx) {
   if (route.entries && !route.entryId && request.method === "POST") {
     const access = await owner(db, route.id, bearer(request), { required: true });
     if ((await db.countEntries(access.page.id)) >= 100) {
-      throw new PublicError("这一页最多保存 100 则。");
+      throw new PublicError("本页最多保存 100 则。");
     }
     const data = validateEntry((await readJson(request)).entry);
     const id = crypto.randomUUID();
@@ -445,18 +445,18 @@ async function dispatch(request, ctx) {
     const access = await owner(db, route.id, bearer(request), { required: true });
     const data = validateEntry((await readJson(request)).entry);
     const updated = await db.updateEntry(access.page.id, route.entryId, data, now);
-    if (!updated) throw new PublicError("没有找到这一则。", 404);
+    if (!updated) throw new PublicError("未找到本则赏析。", 404);
     return json({ ok: true, entry: publicEntry({ id: route.entryId, data, createdAt: now, updatedAt: now }) });
   }
 
   if (route.entries && route.entryId && request.method === "DELETE") {
     const access = await owner(db, route.id, bearer(request), { required: true });
     const deleted = await db.deleteEntry(access.page.id, route.entryId, now);
-    if (!deleted) throw new PublicError("没有找到这一则。", 404);
+    if (!deleted) throw new PublicError("未找到本则赏析。", 404);
     return json({ ok: true });
   }
 
-  return json({ ok: false, error: "没有这个地址。" }, 404);
+  return json({ ok: false, error: "未找到该地址。" }, 404);
 }
 
 export async function handle(request, ctx) {
@@ -465,6 +465,6 @@ export async function handle(request, ctx) {
   } catch (error) {
     if (error instanceof PublicError) return json({ ok: false, error: error.message }, error.status);
     console.error(error);
-    return json({ ok: false, error: "服务暂时出了问题，请稍后再试。" }, 500);
+    return json({ ok: false, error: "服务暂时不可用，请稍后再试。" }, 500);
   }
 }
