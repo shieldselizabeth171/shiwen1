@@ -190,8 +190,8 @@ test("auto appreciation stays in the response until the owner saves", async () =
   assert.equal(capture.input.chat_template_kwargs.enable_thinking, false);
   assert.equal(capture.input.reasoning_effort, null);
   assert.equal(capture.input.max_completion_tokens, 4096);
-  assert.match(capture.input.messages[0].content, /叙述要点/);
-  assert.equal(capture.input.messages[0].content.includes("罗博深"), false);
+  assert.match(capture.input.messages[0].content, /做规划与下功夫/);
+  assert.match(capture.input.messages[0].content, /不要把样例里的判断/);
   assert.match(capture.input.messages[1].content, /手里那一下/);
   assert.equal(capture.input.messages[1].content.includes("罗博深"), false);
   assert.equal(result.data.draft.core, "把判断落到谁来负责。");

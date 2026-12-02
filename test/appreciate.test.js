@@ -40,18 +40,23 @@ test("accepts a JSON-mode object and ignores a copied full text", () => {
   assert.match(draft.deep.era, /请自己核对/);
 });
 
-test("system prompt carries the writing method and not the sample essay", () => {
+test("system prompt carries the method, the exam pool, and the sample", () => {
   assert.match(APPRECIATE_SYSTEM, /反常识或容易被忽略的转折/);
   assert.match(APPRECIATE_SYSTEM, /4 到 6 条/);
   assert.match(APPRECIATE_SYSTEM, /不要自己编一句再标成原文/);
-  assert.match(APPRECIATE_SYSTEM, /不要编造北京高考/);
-  assert.match(APPRECIATE_SYSTEM, /概念界定段/);
-  assert.match(APPRECIATE_SYSTEM, /不要写成新闻综述/);
-  assert.match(APPRECIATE_SYSTEM, /拆概念、理关系、由小到大、正反破误、因果追问/);
-  assert.match(APPRECIATE_SYSTEM, /你有没有过/);
-  assert.equal(APPRECIATE_SYSTEM.includes("罗博深"), false);
-  assert.equal(APPRECIATE_SYSTEM.includes("数字消防员"), false);
-  assert.equal(APPRECIATE_SYSTEM.includes("寒冬里扫雪"), false);
+  assert.match(APPRECIATE_SYSTEM, /做规划与下功夫/);
+  assert.match(APPRECIATE_SYSTEM, /朝阳 2026年11月期中《适配》/);
+  assert.match(APPRECIATE_SYSTEM, /不要写成西城期中或东城期中的统考题/);
+  assert.match(APPRECIATE_SYSTEM, /这是西城一模，不是西城期中/);
+  assert.match(APPRECIATE_SYSTEM, /不要把样例里的判断/);
+  assert.match(APPRECIATE_SYSTEM, /数字消防员/);
+  assert.match(APPRECIATE_SYSTEM, /今日一问/);
+  assert.equal(APPRECIATE_SYSTEM.includes("http://"), false);
+  assert.equal(APPRECIATE_SYSTEM.includes("https://"), false);
+  const sampleAt = APPRECIATE_SYSTEM.indexOf("写法样例是公开笔记里罗博深");
+  const poolAt = APPRECIATE_SYSTEM.indexOf("对口题池");
+  const jsonAt = APPRECIATE_SYSTEM.lastIndexOf("只输出一个 JSON 对象");
+  assert.ok(poolAt > 0 && sampleAt > poolAt && jsonAt > sampleAt);
 });
 
 test("output cap matches the free-tier ceiling used in the notes", () => {
