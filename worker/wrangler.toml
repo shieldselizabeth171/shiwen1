@@ -9,7 +9,7 @@ binding = "DB"
 database_name = "shiwen-pages"
 database_id = "00000000-0000-0000-0000-000000000000"
 
-# 「氦」走 Workers AI 绑定，不把密钥写进仓库。
+# 「启明」走 Workers AI 绑定，不把密钥写进仓库。
 # 部署时由 Wrangler 绑上。保持免费 Workers 计划，不要改用必须付费账单的模型。
 [ai]
 binding = "AI"

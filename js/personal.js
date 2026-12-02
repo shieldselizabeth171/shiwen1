@@ -508,13 +508,13 @@ function renderEditor(main, page, token, existing) {
   let article = null;
   const readSummary = el("p", { class: "hint", id: "read-summary" });
   const readyStatus = el("div", { id: "appreciate-status" });
-  const autoButton = el("button", { class: "btn btn-primary", type: "button", id: "auto-appreciate", text: "氦" });
+  const autoButton = el("button", { class: "btn btn-primary", type: "button", id: "auto-appreciate", text: "启明" });
   const grokButton = el("button", { class: "btn btn-primary", type: "button", id: "grok-appreciate", text: "北辰" });
   const manualButton = el("button", { class: "btn btn-quiet", type: "button", id: "arrange-manual", text: "按小标题整理" });
   const grokHint = el("p", {
     class: "hint",
     id: "grok-hint",
-    text: "北辰还没有接上。站长还没在保存服务里配好 webhook 和写回密钥，这一路现在不能把赏析送回网页。请先用氦，或按小标题整理。",
+    text: "北辰还没有接上。站长还没在保存服务里配好 webhook 和写回密钥，这一路现在不能把赏析送回网页。请先用启明，或按小标题整理。",
   });
   grokButton.disabled = true;
   const ready = el("div", { id: "read-ready", hidden: true }, [
@@ -588,13 +588,13 @@ async function runAuto() {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
       const result = await api.appreciate(page.id, token, article.text, titleHint, "workers");
       if (!result.draft || !result.draft.core) {
-        throw new Error("氦没有写成。请再试一次，或改用按小标题整理。");
+        throw new Error("启明没有写成。请再试一次，或改用按小标题整理。");
       }
-      showAppreciation(result.draft, "氦已经写好。请改一改，核对可背句是不是原文，再保存。现在还没有保存。");
+      showAppreciation(result.draft, "启明已经写好。请改一改，核对可背句是不是原文，再保存。现在还没有保存。");
     } catch (error) {
-      readyStatus.append(message(error.message || "氦没有写成。你仍可以按小标题整理。"));
+      readyStatus.append(message(error.message || "启明没有写成。你仍可以按小标题整理。"));
     } finally {
-      setBusy(autoButton, false, "氦");
+      setBusy(autoButton, false, "启明");
       setChoiceBusy(false);
     }
   }
@@ -607,7 +607,7 @@ async function runAuto() {
       if (job.status === "failed") throw new Error(job.error || "北辰没有把赏析写回网页。");
       await new Promise((resolve) => setTimeout(resolve, 4000));
     }
-    throw new Error("等了几分钟，网页还没收到写回。如果助手只把结果留在聊天里，这个页面收不到。你可以过一会儿再看，或改用氦。");
+    throw new Error("等了几分钟，网页还没收到写回。如果助手只把结果留在聊天里，这个页面收不到。你可以过一会儿再看，或改用启明。");
   }
 
   async function runGrok() {
@@ -627,7 +627,7 @@ async function runAuto() {
       const draft = await pollGrok(started.jobId);
       showAppreciation(draft, "北辰已经写回。请改一改，核对可背句是不是原文，再保存。现在还没有保存。");
     } catch (error) {
-      readyStatus.append(message(error.message || "北辰没有把赏析送回网页。你可以改用氦，或按小标题整理。"));
+      readyStatus.append(message(error.message || "北辰没有把赏析送回网页。你可以改用启明，或按小标题整理。"));
     } finally {
       setBusy(grokButton, false, "北辰");
       setChoiceBusy(false);
