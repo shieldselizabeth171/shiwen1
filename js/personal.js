@@ -82,8 +82,10 @@ async function copyText(text) {
   }
 }
 
-function message(text, kind = "bad") {
-  return el("div", { class: kind === "ok" ? "msg ok" : "msg", role: "alert", text });
+function message(text, kind = "bad", alert = true) {
+  const attrs = { class: kind === "ok" ? "msg ok" : "msg", text };
+  if (alert) attrs.role = "alert";
+  return el("div", attrs);
 }
 
 function homeHint() {
@@ -109,6 +111,30 @@ function area(name, value = "", rows = 4) {
 function setBusy(button, busy, label) {
   button.disabled = busy;
   if (label) button.textContent = label;
+}
+
+function entryActionBar(saveLabel, cancelHref) {
+  const save = el("button", { class: "btn btn-primary entry-save", type: "submit", text: saveLabel });
+  const bar = el("div", { class: "actions entry-actions" }, [
+    save,
+    el("a", { class: "btn btn-quiet", href: cancelHref, text: "取消" }),
+  ]);
+  return { bar, save };
+}
+
+function scrollBelowNav(node) {
+  if (typeof window.scrollTo !== "function" || typeof node.getBoundingClientRect !== "function") {
+    if (typeof node.scrollIntoView === "function") node.scrollIntoView({ block: "nearest" });
+    return;
+  }
+  const root = document.documentElement;
+  const previous = root.style.scrollBehavior;
+  root.style.scrollBehavior = "auto";
+  const nav = document.querySelector(".site-nav");
+  const navHeight = nav ? nav.getBoundingClientRect().height : 0;
+  const top = node.getBoundingClientRect().top + (window.scrollY || 0) - navHeight - 16;
+  window.scrollTo(0, Math.max(0, top));
+  root.style.scrollBehavior = previous;
 }
 
 function reveal(node) {
@@ -541,39 +567,53 @@ function renderEditor(main, page, token, existing) {
     preview.replaceChildren(renderEntry(readForm(form)));
   };
   form.addEventListener("input", refresh);
-  const save = el("button", { class: "btn btn-primary", type: "submit", id: "save-entry", text: existing ? "保存修改" : "保存到本页" });
+  const saveLabel = existing ? "保存修改" : "保存到本页";
+  const cancelHref = `p.html?id=${encodeURIComponent(page.id)}`;
+  const topActions = entryActionBar(saveLabel, cancelHref);
+  const bottomActions = entryActionBar(saveLabel, cancelHref);
+  topActions.bar.classList.add("actions-top");
+  bottomActions.save.id = "save-entry";
+  const topStatus = el("div", { id: "form-error-top" });
+  function clearFormMessage() {
+    topStatus.replaceChildren();
+    status.replaceChildren();
+  }
+  function showFormMessage(text) {
+    topStatus.replaceChildren(message(text, "bad", false));
+    status.replaceChildren(message(text));
+  }
+  function setSaveBusy(busy, label) {
+    for (const button of form.querySelectorAll(".entry-save")) setBusy(button, busy, label);
+  }
   form.append(
     el("p", { class: "hint", text: "请只保存您有权使用的文字。公开目录不转载原文；个人页面的内容由创建者自行负责。" }),
-    el("div", { class: "actions" }, [
-      save,
-      el("a", { class: "btn btn-quiet", href: `p.html?id=${encodeURIComponent(page.id)}`, text: "取消" }),
-    ]),
+    bottomActions.bar,
     status,
   );
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    status.replaceChildren();
+    clearFormMessage();
     let entry;
     try {
       entry = validateEntry(readForm(form));
     } catch (error) {
-      status.append(message(error instanceof PublicError ? error.message : "本则内容尚不完整。"));
+      showFormMessage(error instanceof PublicError ? error.message : "本则内容尚不完整。");
       return;
     }
-    setBusy(save, true, "正在保存…");
+    setSaveBusy(true, "正在保存…");
     try {
       const saved = existing
         ? await api.updateEntry(page.id, token, existing.id, entry)
         : await api.createEntry(page.id, token, entry);
       location.href = pageHref(page.id, saved.entry.id);
     } catch (error) {
-      status.append(message(error.message || "保存未成功。"));
-      setBusy(save, false, existing ? "保存修改" : "保存到本页");
+      showFormMessage(error.message || "保存未成功。");
+      setSaveBusy(false, saveLabel);
     }
   });
 
   const draftNote = el("div", { id: "draft-note" });
-  form.prepend(draftNote);
+  form.prepend(draftNote, topActions.bar, topStatus);
   const composer = el("div", { id: "composer" }, [form]);
   if (!existing) composer.hidden = true;
 
@@ -583,10 +623,10 @@ function renderEditor(main, page, token, existing) {
     preview.hidden = false;
     main.querySelector("#preview-heading").hidden = false;
     draftNote.replaceChildren(message(note, "ok"));
-    status.replaceChildren();
+    clearFormMessage();
     refresh();
-    draftNote.scrollIntoView({ block: "nearest" });
-    form.querySelector("[name=title]").focus();
+    form.querySelector("[name=title]").focus({ preventScroll: true });
+    scrollBelowNav(draftNote);
   }
 
   const previewHeading = el("h2", { text: "预览", id: "preview-heading" });
@@ -955,7 +995,7 @@ async function renderPage(main, id, mode) {
   if (page.canEdit) main.append(deletePageBox(page, token));
 }
 
-async function boot() {
+export async function boot() {
   const main = document.getElementById("main");
   const params = new URLSearchParams(location.search);
   const id = params.get("id") || "";
@@ -971,4 +1011,4 @@ async function boot() {
   });
 }
 
-boot();
+if (!globalThis.SHIWEN_NO_BOOT) boot();
