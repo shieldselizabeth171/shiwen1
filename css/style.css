@@ -45,7 +45,6 @@ body {
 }
 h1, h2, h3 { text-wrap: balance; }
 a { color: var(--link); text-decoration: underline; text-underline-offset: 0.18em; }
-a:hover { color: var(--link-hover); }
 a:visited { color: #4a4f80; }
 a:focus-visible,
 button:focus-visible {
@@ -122,18 +121,12 @@ button:focus-visible {
   box-shadow: 0 1px 0 rgba(163, 120, 66, 0.28);
 }
 .site-nav ul a:visited { color: var(--accent); }
-.site-nav ul a:hover {
-  color: #102e2a;
-  background: #f6ead4;
-  border-color: #8a5a22;
-}
 .site-nav ul a[aria-current="page"] {
   background: var(--accent);
   color: var(--paper);
   border-color: var(--accent);
 }
-.site-nav ul a[aria-current="page"]:visited,
-.site-nav ul a[aria-current="page"]:hover { color: var(--paper); }
+.site-nav ul a[aria-current="page"]:visited { color: var(--paper); }
 .wrap {
   max-width: var(--max);
   margin: 0 auto;
@@ -239,7 +232,6 @@ hr {
 }
 .issue li { margin: 0.15rem 0; }
 .issue a { text-decoration: none; }
-.issue a:hover { text-decoration: underline; }
 .badge {
   display: inline-block;
   font-size: 0.75rem;
@@ -548,6 +540,117 @@ footer.site-foot a { color: var(--muted); }
 @media (max-width: 640px) {
   .personal .grid-2 { grid-template-columns: 1fr; }
   .personal .rename input { width: 100%; }
+}
+
+/* 克制的指针反馈：只给页框可点控件加过渡。
+   悬停位移放在 (hover: hover) and (pointer: fine) 里，避免触摸设备「粘住」悬停。
+   只过渡颜色、背景、边框色和 transform，不用 transition: all。 */
+.site-nav ul a {
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 160ms cubic-bezier(.32, .72, 0, 1);
+}
+.site-nav .brand,
+.pager a,
+.issue a,
+footer.site-foot a,
+.step-hint a,
+a {
+  transition: color 160ms ease;
+}
+
+/* 按下立刻给回音：所有指针都生效，不只是鼠标。 */
+.site-nav ul a:active,
+.pager a:active {
+  transform: scale(0.98);
+  transition-duration: 120ms;
+}
+.site-nav ul a:active {
+  color: #102e2a;
+  background: #f6ead4;
+  border-color: #8a5a22;
+}
+.site-nav ul a[aria-current="page"]:active {
+  color: var(--paper);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.site-nav .brand:active {
+  color: #102e2a;
+}
+.issue a:active {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+footer.site-foot a:active,
+.step-hint a:active,
+a:active {
+  color: var(--link-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a:hover,
+  a:visited:hover {
+    color: var(--link-hover);
+  }
+  .site-nav .brand:hover,
+  .site-nav .brand:visited:hover {
+    color: #102e2a;
+  }
+  footer.site-foot a:hover,
+  footer.site-foot a:visited:hover,
+  .step-hint a:hover,
+  .step-hint a:visited:hover {
+    color: var(--link-hover);
+  }
+  .issue a:hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+  }
+  .site-nav ul a:hover {
+    color: #102e2a;
+    background: #f6ead4;
+    border-color: #8a5a22;
+    transform: translateY(-1px);
+  }
+  .site-nav ul a[aria-current="page"]:hover {
+    color: var(--paper);
+    background: var(--accent);
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+  .pager a:hover,
+  .pager a:visited:hover {
+    color: var(--link-hover);
+    transform: translateY(-1px);
+  }
+  .site-nav ul a:hover:active,
+  .pager a:hover:active {
+    transform: translateY(-1px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-nav ul a,
+  .site-nav .brand,
+  .pager a,
+  .issue a,
+  footer.site-foot a,
+  .step-hint a,
+  a {
+    transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+    transform: none;
+  }
+  .site-nav ul a:hover,
+  .site-nav ul a:active,
+  .site-nav ul a:hover:active,
+  .pager a:hover,
+  .pager a:active,
+  .pager a:hover:active {
+    transform: none;
+  }
 }
 
 @media print {
