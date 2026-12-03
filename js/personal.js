@@ -966,28 +966,37 @@ async function renderPage(main, id, mode) {
       return;
     }
     const view = el("div", { id: "entry-view" }, [renderEntry(entry)]);
-    main.append(view);
     const actions = [
       shareButton(page.id, entry.id),
       el("a", { href: `p.html?id=${encodeURIComponent(page.id)}`, text: "返回本页" }),
       el("a", { href: "index.html", text: "返回首页" }),
     ];
     if (page.canEdit) {
-      actions.push(el("a", { href: `p.html?id=${encodeURIComponent(page.id)}&e=${encodeURIComponent(entry.id)}&edit=1`, text: "修改" }));
-      const remove = el("button", { class: "btn btn-danger", type: "button", id: "delete-entry", text: "删除本则" });
-      remove.addEventListener("click", async () => {
+      const deleteButtons = [];
+      function addDeleteButton() {
+        const button = el("button", { class: "btn btn-danger delete-entry", type: "button", text: "删除本则" });
+        button.addEventListener("click", removeEntry);
+        deleteButtons.push(button);
+        return button;
+      }
+      async function removeEntry() {
         if (!window.confirm("确定删除本则赏析？删除后无法恢复。")) return;
-        remove.disabled = true;
+        for (const button of deleteButtons) button.disabled = true;
         try {
           await api.deleteEntry(page.id, token, entry.id);
           location.href = pageHref(page.id);
         } catch (error) {
-          remove.disabled = false;
+          for (const button of deleteButtons) button.disabled = false;
           main.append(message(error.message));
         }
-      });
+      }
+      main.append(el("div", { class: "actions entry-delete-top" }, [addDeleteButton()]));
+      actions.push(el("a", { href: `p.html?id=${encodeURIComponent(page.id)}&e=${encodeURIComponent(entry.id)}&edit=1`, text: "修改" }));
+      const remove = addDeleteButton();
+      remove.id = "delete-entry";
       actions.push(remove);
     }
+    main.append(view);
     main.append(el("div", { class: "pager" }, actions));
     return;
   }
