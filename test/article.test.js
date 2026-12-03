@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseHTML } from "linkedom";
 import { extractArticleFromDocument } from "../js/article.js";
+import { stripNonArticleHtml } from "../js/htmltext.js";
 
 function doc(html) {
   return parseHTML(html).document;
@@ -35,6 +36,25 @@ test("reads a full article and drops the navigation", () => {
   assert.equal(result.date, "2026-12-02");
   assert.match(result.text, /批评要换成做法/);
   assert.doesNotMatch(result.text, /网站地图/);
+});
+
+test("strips scripts, styles, media tags, and embedded data-url images", () => {
+  const html = [
+    "<p>正文在此，句子要完整。</p>",
+    "<script>SECRET_SCRIPT</script>",
+    "<style>SECRET_STYLE</style>",
+    '<img src="data:image/png;base64,SECRETBASE64">',
+    '<video src="https://cdn.example/v.mp4"><source src="https://cdn.example/a.mp4"></video>',
+    "<svg><image href=\"https://cdn.example/i.png\"></image></svg>",
+  ].join("");
+  const stripped = stripNonArticleHtml(html);
+  assert.equal(stripped.html.includes("SECRET_SCRIPT"), false);
+  assert.equal(stripped.html.includes("SECRET_STYLE"), false);
+  assert.equal(stripped.html.includes("SECRETBASE64"), false);
+  assert.equal(stripped.html.includes("cdn.example"), false);
+  assert.equal(stripped.html.includes("data:image"), false);
+  assert.match(stripped.html, /正文在此/);
+  assert.ok(stripped.scriptLength > "SECRET_SCRIPT".length);
 });
 
 test("rejects a snippet, a login wall, and a script shell", () => {

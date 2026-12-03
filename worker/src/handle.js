@@ -1,4 +1,6 @@
+import { decodeHtmlBytes } from "../../js/decode.js";
 import { appreciateArticle, assertAppreciable } from "./appreciate.js";
+import { articleFromHtml } from "./article.js";
 import { GROK_NOT_READY, draftFromCallback, grokReady, wakeGrok } from "./grok.js";
 import {
   assertPublicHttpUrl,
@@ -13,7 +15,9 @@ import {
 import { PublicError, cleanName, cleanPassword, validateEntry } from "./validate.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MAX_FETCH = 1_200_000;
+// 上游网页源代码（HTML、PDF、Word 或纯文本）的下载上限。免费套餐可以缓冲这一档，不要再往上加。
+export const MAX_FETCH_SOURCE_BYTES = 5_000_000;
+const SOURCE_TOO_LARGE = "网页源代码过大，未能读完。请改用上传文档，或直接粘贴正文。";
 const MAX_JSON = 200_000;
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -27,13 +31,14 @@ const CORS = {
   "X-Content-Type-Options": "nosniff",
 };
 
-function json(data, status = 200) {
+function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       ...CORS,
+      ...extraHeaders,
     },
   });
 }
@@ -151,9 +156,9 @@ async function readLimited(response) {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_FETCH) {
+    if (total > MAX_FETCH_SOURCE_BYTES) {
       await reader.cancel();
-      throw new PublicError("页面过大，未能读完。请改用上传文档，或直接粘贴正文。");
+      throw new PublicError(SOURCE_TOO_LARGE);
     }
     chunks.push(value);
   }
@@ -210,9 +215,9 @@ async function fetchUpstream(rawUrl, allowPrivate) {
       throw new PublicError(`网页未能打开（HTTP ${response.status}）。请确认链接可直接查看全文，或改用上传、粘贴。`);
     }
     const declared = Number(response.headers.get("content-length") || 0);
-    if (declared > MAX_FETCH) {
+    if (declared > MAX_FETCH_SOURCE_BYTES) {
       if (response.body) await response.body.cancel();
-      throw new PublicError("页面过大，未能读完。请改用上传文档，或直接粘贴正文。");
+      throw new PublicError(SOURCE_TOO_LARGE);
     }
     const bytes = await readLimited(response);
     const contentType = response.headers.get("content-type") || "";
@@ -221,6 +226,43 @@ async function fetchUpstream(rawUrl, allowPrivate) {
     return { url: current.toString(), contentType, bytes, kind };
   }
   throw new PublicError("网页跳转次数过多，未能读到正文。");
+}
+
+function rawFetchResponse(fetched) {
+  return new Response(fetched.bytes, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "Cache-Control": "no-store",
+      "X-Final-Url": fetched.url,
+      "X-Upstream-Content-Type": fetched.contentType,
+      "X-Fetch-Kind": fetched.kind,
+      ...CORS,
+    },
+  });
+}
+
+function htmlArticleResponse(fetched) {
+  const article = articleFromHtml(decodeHtmlBytes(fetched.bytes, fetched.contentType));
+  if (!article.ok) throw new PublicError(article.error);
+  return json(
+    {
+      ok: true,
+      kind: "article",
+      text: article.text,
+      title: article.title || "",
+      author: article.author || "",
+      date: article.date || "",
+      siteName: article.siteName || "",
+      url: fetched.url,
+    },
+    200,
+    {
+      "X-Final-Url": fetched.url,
+      "X-Upstream-Content-Type": fetched.contentType,
+      "X-Fetch-Kind": "article",
+    },
+  );
 }
 
 async function dispatch(request, ctx) {
@@ -270,17 +312,8 @@ async function dispatch(request, ctx) {
       throw new PublicError("请输入完整的网址，以 http:// 或 https:// 开头。");
     }
     const fetched = await fetchUpstream(body.url.trim(), ctx.allowPrivate === true);
-    return new Response(fetched.bytes, {
-      status: 200,
-      headers: {
-        "Content-Type": "application/octet-stream",
-        "Cache-Control": "no-store",
-        "X-Final-Url": fetched.url,
-        "X-Upstream-Content-Type": fetched.contentType,
-        "X-Fetch-Kind": fetched.kind,
-        ...CORS,
-      },
-    });
+    if (fetched.kind === "html") return htmlArticleResponse(fetched);
+    return rawFetchResponse(fetched);
   }
 
   if (route.name === "appreciate" && request.method === "POST") {

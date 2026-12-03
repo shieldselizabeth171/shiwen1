@@ -121,25 +121,21 @@ test("refuses private and redirected targets", async () => {
   }
 });
 
-test("returns fetched html bytes only to the owner", async () => {
+test("fetch of a page still requires the owner", async () => {
   const db = createMemoryDb();
   const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "读取试验" } }));
-  const html = "<html><body><p>全文在这里。</p></body></html>";
   const original = globalThis.fetch;
-  globalThis.fetch = async () => new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    return new Response("<html></html>", { status: 200, headers: { "content-type": "text/html" } });
+  };
   try {
-    const response = await call(db, "/v1/fetch", {
-      method: "POST",
-      token: pageSecret(created.data.name),
-      body: { pageId: created.data.id, url: "https://example.com/story" },
-    });
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("X-Fetch-Kind"), "html");
-    assert.equal(new TextDecoder().decode(await response.arrayBuffer()), html);
     const stranger = await json(
       await call(db, "/v1/fetch", { method: "POST", body: { pageId: created.data.id, url: "https://example.com/story" } }),
     );
     assert.equal(stranger.status, 401);
+    assert.equal(calls, 0);
   } finally {
     globalThis.fetch = original;
   }

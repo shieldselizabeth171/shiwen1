@@ -133,23 +133,39 @@ export async function draftFromUpload(file) {
 }
 
 export async function preparedFetched(payload) {
-  const { kind, bytes, finalUrl, contentType } = payload;
+  const { kind, bytes, finalUrl, contentType, article } = payload || {};
   const source = {
     badge: "url",
     url: finalUrl,
     note: "提取自网页全文。",
   };
-  if (kind === "html") {
-    const article = extractArticleFromHtml(decodeHtmlBytes(bytes, contentType));
-    if (!article.ok) throw new Error(article.error);
+  // 保存服务已去掉脚本和媒体并提取正文。旧版服务仍回传 HTML 字节，走下面的 kind === "html"。
+  if (article || kind === "article") {
+    const text = String((article && article.text) || "").trim();
+    if ([...text].length < 80) throw new Error(`未能读到全文，只获取到很短的一段。${ALT}`);
     return {
-      text: article.text.trim(),
+      text,
       extras: {
         ...source,
-        title: article.title,
-        media: article.siteName,
-        date: article.date,
-        author: article.author,
+        url: (article && article.url) || finalUrl,
+        title: (article && article.title) || "",
+        media: (article && (article.siteName || article.media)) || "",
+        date: (article && article.date) || "",
+        author: (article && article.author) || "",
+      },
+    };
+  }
+  if (kind === "html") {
+    const parsed = extractArticleFromHtml(decodeHtmlBytes(bytes, contentType));
+    if (!parsed.ok) throw new Error(parsed.error);
+    return {
+      text: parsed.text.trim(),
+      extras: {
+        ...source,
+        title: parsed.title,
+        media: parsed.siteName,
+        date: parsed.date,
+        author: parsed.author,
       },
     };
   }
