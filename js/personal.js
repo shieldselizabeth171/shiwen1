@@ -1,4 +1,4 @@
-import { api, apiBase, ApiError } from "./api.js";
+import { api, apiBase, ApiError, SAVE_SERVICE_UNREACHABLE } from "./api.js";
 import { el } from "./dom.js";
 import { preparedFetched, preparedUpload } from "./files.js";
 import { applyAppreciation, emptyDraft, headingArrangement, textToDraft } from "./fields.js";
@@ -145,11 +145,20 @@ function reveal(node) {
   root.style.scrollBehavior = previous;
 }
 
+function homeIntro() {
+  return el("header", { class: "hero" }, [
+    el("h1", { text: "个人页面" }),
+    el("p", {
+      class: "lead",
+      text: "公开目录中的赏析不受影响。所写内容只出现在创建者的文库中。他人通过分享链接只能阅读，不能修改。换用其他浏览器时，可登录已有文库，也可另行创建一个。",
+    }),
+  ]);
+}
+
 async function renderHome(main) {
   document.title = "个人页面 · 长文赏析";
-  main.replaceChildren();
   if (!apiBase()) {
-    main.append(
+    main.replaceChildren(
       el("header", { class: "hero" }, [el("h1", { text: "个人页面" })]),
       el("div", {
         class: "notice",
@@ -159,23 +168,23 @@ async function renderHome(main) {
     );
     return;
   }
+  // 先画出标题和等待说明，再等健康检查。检查在部分网络上会挂起，不能先清空正文再干等。
+  const waiting = el("p", {
+    class: "step-hint",
+    id: "save-service-status",
+    role: "status",
+    text: "正在连接保存服务…",
+  });
+  main.replaceChildren(homeIntro(), waiting);
   let online = true;
   try {
     await api.health();
   } catch {
     online = false;
   }
-  main.append(
-    el("header", { class: "hero" }, [
-      el("h1", { text: "个人页面" }),
-      el("p", {
-        class: "lead",
-        text: "公开目录中的赏析不受影响。所写内容只出现在创建者的文库中。他人通过分享链接只能阅读，不能修改。换用其他浏览器时，可登录已有文库，也可另行创建一个。",
-      }),
-    ]),
-  );
+  waiting.remove();
   if (!online) {
-    main.append(message("暂时无法连接保存服务。若尚未部署，请先查阅仓库说明中的步骤。"));
+    main.append(message(SAVE_SERVICE_UNREACHABLE));
     main.append(homeHint());
     return;
   }

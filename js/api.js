@@ -10,7 +10,13 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = "GET", token = "", json, raw = false } = {}) {
+// 健康检查单独限时。部分网络访问 workers.dev 时请求会一直挂起，页面不能无限等。
+export const HEALTH_TIMEOUT_MS = 15000;
+
+export const SAVE_SERVICE_UNREACHABLE =
+  "暂时无法连接保存服务。通常是当前网络暂时访问不到，稍后刷新页面可能会恢复。";
+
+async function request(path, { method = "GET", token = "", json, raw = false, timeoutMs = 0 } = {}) {
   const base = apiBase();
   if (!base) throw new ApiError("个人页面的保存服务尚未配置。", 0);
   const headers = {};
@@ -20,11 +26,20 @@ async function request(path, { method = "GET", token = "", json, raw = false } =
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(json);
   }
+  const init = { method, headers, body };
+  let timer;
+  if (timeoutMs > 0) {
+    const controller = new AbortController();
+    init.signal = controller.signal;
+    timer = setTimeout(() => controller.abort(), timeoutMs);
+  }
   let response;
   try {
-    response = await fetch(`${base}${path}`, { method, headers, body });
+    response = await fetch(`${base}${path}`, init);
   } catch {
-    throw new ApiError("未能连接保存服务。请检查网络，或等待管理员完成配置。", 0);
+    throw new ApiError(SAVE_SERVICE_UNREACHABLE, 0);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
   const type = response.headers.get("content-type") || "";
   if (raw && response.ok && !type.includes("json")) return response;
@@ -89,7 +104,7 @@ export async function interpretFetchResult(result, url) {
 }
 
 export const api = {
-  health: () => request("/v1/health"),
+  health: () => request("/v1/health", { timeoutMs: HEALTH_TIMEOUT_MS }),
   createPage: (name, password) => request("/v1/pages", { method: "POST", json: { name, password } }),
   loginPage: (name, password) => request("/v1/login", { method: "POST", json: { name, password } }),
   getPage: (id, token) => request(`/v1/pages/${encodeURIComponent(id)}`, { token }),
