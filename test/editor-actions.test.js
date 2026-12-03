@@ -48,6 +48,8 @@ function sampleEntry() {
   };
 }
 
+let canEdit = true;
+
 function pagePayload() {
   return {
     ok: true,
@@ -56,8 +58,8 @@ function pagePayload() {
       name: "小满的私人笔记",
       createdAt: "2026-12-03T00:00:00.000Z",
       updatedAt: "2026-12-03T00:00:00.000Z",
-      canEdit: true,
-      tokenStatus: "ok",
+      canEdit,
+      tokenStatus: canEdit ? "ok" : "absent",
       entries: [sampleEntry()],
     },
   };
@@ -145,6 +147,9 @@ function installFetch() {
     if (method === "GET" && target.includes(`/v1/pages/${pageId}`)) return jsonResponse(pagePayload());
     if (method === "POST" && target.includes("/entries")) {
       return jsonResponse({ ok: false, error: "保存未成功。" }, 400);
+    }
+    if (method === "DELETE" && target.includes("/entries/")) {
+      return jsonResponse({ ok: false, error: "删除未成功。" }, 400);
     }
     return jsonResponse({ ok: false, error: "未预期的请求。" }, 500);
   };
@@ -243,6 +248,73 @@ test("draft and edit views share one save path at the top and bottom", async () 
   assert.equal(editor.querySelector(".actions-top").compareDocumentPosition(editor.querySelector("[name=title]").closest(".field")) & FOLLOWING, FOLLOWING);
   assert.equal(editor.querySelector("[name=body]").value, "正文留在这一则里。");
   } finally {
+    delete globalThis.SHIWEN_NO_BOOT;
+    restoreDom();
+  }
+});
+
+test("reading view repeats delete with the same confirmation, and guests do not see it", async () => {
+  canEdit = true;
+  installDom();
+  installFetch();
+  globalThis.SHIWEN_NO_BOOT = true;
+  let allowDelete = false;
+  let confirmMessage = "";
+  window.confirm = (text) => {
+    confirmMessage = String(text);
+    return allowDelete;
+  };
+  try {
+    const { boot } = await import("../js/personal.js");
+    setPageUrl(`?id=${pageId}&e=${entryId}`);
+    await boot();
+    const view = document.querySelector("#entry-view");
+    const buttons = [...document.querySelectorAll(".delete-entry")];
+    assert.ok(view);
+    assert.equal(buttons.length, 2);
+    assert.equal(document.querySelectorAll("#delete-entry").length, 1);
+    assert.equal(document.querySelector("#delete-entry"), buttons[1]);
+    assert.equal(buttons[1].closest(".pager") != null, true);
+    const topBar = document.querySelector(".entry-delete-top");
+    assert.equal(topBar.contains(buttons[0]), true);
+    assert.equal(topBar.compareDocumentPosition(view) & FOLLOWING, FOLLOWING);
+    assert.equal(view.compareDocumentPosition(document.querySelector(".pager")) & FOLLOWING, FOLLOWING);
+    for (const button of buttons) assert.equal(button.textContent, "删除本则");
+    assert.equal(document.querySelector("#entry-form"), null);
+
+    const before = calls.length;
+    buttons[0].click();
+    buttons[1].click();
+    assert.equal(confirmMessage, "确定删除本则赏析？删除后无法恢复。");
+    assert.equal(calls.length, before);
+    assert.equal(buttons.every((button) => button.disabled), false);
+
+    allowDelete = true;
+    buttons[0].click();
+    assert.equal(buttons.every((button) => button.disabled), true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(calls.filter((call) => call.startsWith("DELETE")).length, 1);
+    assert.equal(document.body.textContent.includes("删除未成功。"), true);
+    assert.equal(buttons.every((button) => !button.disabled && button.textContent === "删除本则"), true);
+
+    buttons[1].click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(calls.filter((call) => call.startsWith("DELETE")).length, 2);
+
+    setPageUrl(`?id=${pageId}&e=${entryId}&edit=1`);
+    await boot();
+    assert.equal(document.querySelectorAll(".delete-entry").length, 0);
+    assert.ok(document.querySelector("#entry-form"));
+
+    canEdit = false;
+    setPageUrl(`?id=${pageId}&e=${entryId}`);
+    await boot();
+    assert.ok(document.querySelector("#entry-view"));
+    assert.equal(document.querySelectorAll(".delete-entry").length, 0);
+    assert.equal(document.querySelector("#delete-entry"), null);
+  } finally {
+    canEdit = true;
+    delete window.confirm;
     delete globalThis.SHIWEN_NO_BOOT;
     restoreDom();
   }
