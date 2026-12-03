@@ -45,6 +45,19 @@ export function createD1(db) {
         throw error;
       }
     },
+    async getPasswordByHash(passwordHash) {
+      try {
+        const row = await db
+          .prepare("SELECT password_hash, page_id, key_wrap FROM page_passwords WHERE password_hash = ?")
+          .bind(passwordHash)
+          .first();
+        if (!row) return null;
+        return { passwordHash: row.password_hash, pageId: row.page_id, keyWrap: row.key_wrap };
+      } catch (error) {
+        if (/no such table/i.test(String(error && error.message))) return null;
+        throw error;
+      }
+    },
     async getPagePassword(pageId) {
       try {
         const row = await db

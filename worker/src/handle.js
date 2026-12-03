@@ -19,6 +19,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export const MAX_FETCH_SOURCE_BYTES = 5_000_000;
 const SOURCE_TOO_LARGE = "网页源代码过大，未能读完。请改用上传文档，或直接粘贴正文。";
 const MAX_JSON = 200_000;
+const LOGIN_FAILURE = "文库名称或编辑密码不正确。";
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -56,6 +57,7 @@ function bearer(request) {
 function routeOf(pathname) {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/v1/health") return { name: "health" };
+  if (path === "/v1/login") return { name: "login" };
   if (path === "/v1/pages") return { name: "pages" };
   if (path === "/v1/fetch") return { name: "fetch" };
   if (path === "/v1/appreciate") return { name: "appreciate" };
@@ -84,6 +86,22 @@ async function readJson(request) {
 async function limit(db, day, kind, bucket, max, message) {
   const count = await db.bumpUsage(day, kind, bucket);
   if (count > max) throw new PublicError(message, 429);
+}
+
+function loginName(value) {
+  try {
+    return cleanName(value);
+  } catch {
+    return "";
+  }
+}
+
+function loginPassword(value) {
+  try {
+    return cleanPassword(value);
+  } catch {
+    return "";
+  }
 }
 
 async function editAllowed(db, page, token) {
@@ -299,6 +317,23 @@ async function dispatch(request, ctx) {
       throw error;
     }
     return json({ ok: true, id, name });
+  }
+
+  if (route.name === "login" && request.method === "POST") {
+    const body = await readJson(request);
+    const payload = body && typeof body === "object" && !Array.isArray(body) ? body : {};
+    const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
+    await limit(db, day, "login", ipHash, 40, "今日当前网络登录文库的次数已用完，请明日再试。");
+    await limit(db, day, "login", "all", 600, "今日登录文库的次数已用完，请明日再试。");
+    const name = loginName(payload.name);
+    const password = loginPassword(payload.password);
+    const record = name && password ? await db.getPasswordByHash(await passwordLookup(password)) : null;
+    const page = record ? await db.getPage(record.pageId) : null;
+    const current = page ? loginName(page.name) : "";
+    if (!name || !password || !page || !current || !safeEqual(current, name)) {
+      throw new PublicError(LOGIN_FAILURE, 401);
+    }
+    return json({ ok: true, id: page.id, name: page.name });
   }
 
   if (route.name === "fetch" && request.method === "POST") {

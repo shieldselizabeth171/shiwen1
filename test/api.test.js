@@ -391,3 +391,105 @@ test("an older page still accepts its original random edit key", async () => {
   const denied = await json(await call(db, `/v1/pages/${id}`, { token: "not-the-legacy-key-value" }));
   assert.equal(denied.data.page.canEdit, false);
 });
+
+const LOGIN_FAILURE = "文库名称或编辑密码不正确。";
+
+function assertLoginDenied(result) {
+  assert.equal(result.status, 401);
+  assert.equal(result.data.ok, false);
+  assert.equal(result.data.error, LOGIN_FAILURE);
+  assert.equal(result.data.id, undefined);
+  assert.equal(result.data.name, undefined);
+  assert.doesNotMatch(result.data.error, /请填写页面名称|请设置编辑密码|6 个字符|40 个/);
+}
+
+test("login requires the current name and the edit password together", async () => {
+  const db = createMemoryDb();
+  const password = "north-star";
+  const otherPassword = "second-star";
+  const created = await json(await call(db, "/v1/pages", { method: "POST", body: { name: "甲页", password } }));
+  assert.equal(created.status, 200);
+  const id = created.data.id;
+
+  const options = await call(db, "/v1/login", { method: "OPTIONS" });
+  assert.equal(options.status, 204);
+  assert.equal(options.headers.get("Access-Control-Allow-Origin"), "*");
+
+  const okResponse = await call(db, "/v1/login", { method: "POST", body: { name: "  甲页  ", password } });
+  const ok = await json(okResponse);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.ok, true);
+  assert.equal(ok.data.id, id);
+  assert.equal(ok.data.name, "甲页");
+  assert.deepEqual(Object.keys(ok.data).sort(), ["id", "name", "ok"]);
+  assert.equal(JSON.stringify(ok.data).includes(password), false);
+  assert.equal(okResponse.headers.get("Access-Control-Allow-Origin"), "*");
+  const opened = await json(await call(db, `/v1/pages/${ok.data.id}`, { token: password }));
+  assert.equal(opened.data.page.canEdit, true);
+
+  const wrongName = await json(await call(db, "/v1/login", { method: "POST", body: { name: "乙页", password } }));
+  const wrongPassword = await json(
+    await call(db, "/v1/login", { method: "POST", body: { name: "甲页", password: "other-pass" } }),
+  );
+  assertLoginDenied(wrongName);
+  assertLoginDenied(wrongPassword);
+  assert.equal(wrongName.data.error, wrongPassword.data.error);
+
+  const sameName = await json(
+    await call(db, "/v1/pages", { method: "POST", body: { name: "甲页", password: otherPassword }, ip: "203.0.113.21" }),
+  );
+  assert.equal(sameName.status, 200);
+  assert.notEqual(sameName.data.id, id);
+  const firstAgain = await json(await call(db, "/v1/login", { method: "POST", body: { name: "甲页", password } }));
+  const second = await json(await call(db, "/v1/login", { method: "POST", body: { name: "甲页", password: otherPassword } }));
+  assert.equal(firstAgain.data.id, id);
+  assert.equal(second.data.id, sameName.data.id);
+
+  for (const body of [
+    { name: "", password },
+    { name: "   ", password },
+    { name: "文".repeat(41), password },
+    { name: "甲页", password: "12345" },
+    { name: "甲页", password: "" },
+    { name: "甲页", password: "k".repeat(43) },
+    {},
+  ]) {
+    assertLoginDenied(await json(await call(db, "/v1/login", { method: "POST", body })));
+  }
+
+  const renamed = await json(
+    await call(db, `/v1/pages/${id}`, { method: "PATCH", token: password, body: { name: "甲页新名" } }),
+  );
+  assert.equal(renamed.status, 200);
+  const oldName = await json(await call(db, "/v1/login", { method: "POST", body: { name: "甲页", password } }));
+  assertLoginDenied(oldName);
+  const newName = await json(await call(db, "/v1/login", { method: "POST", body: { name: "甲页新名", password } }));
+  assert.equal(newName.status, 200);
+  assert.equal(newName.data.id, id);
+  assert.equal(newName.data.name, "甲页新名");
+  assert.equal(JSON.stringify(newName.data).includes(password), false);
+  const stillSecond = await json(
+    await call(db, "/v1/login", { method: "POST", body: { name: "甲页", password: otherPassword } }),
+  );
+  assert.equal(stillSecond.data.id, sameName.data.id);
+
+  const legacyId = crypto.randomUUID();
+  const legacy = "legacy-edit-token-0123456789abcd";
+  await db.createPage({ id: legacyId, name: "旧页", tokenHash: await sha256hex(legacy), now: new Date().toISOString() });
+  assertLoginDenied(await json(await call(db, "/v1/login", { method: "POST", body: { name: "旧页", password: legacy } })));
+  const legacyOpened = await json(await call(db, `/v1/pages/${legacyId}`, { token: legacy }));
+  assert.equal(legacyOpened.data.page.canEdit, true);
+});
+
+test("repeated login attempts from one network are limited", async () => {
+  const db = createMemoryDb();
+  let last;
+  for (let index = 0; index < 40; index += 1) {
+    last = await json(await call(db, "/v1/login", { method: "POST", body: { name: "没有这家", password: "wrong-password" } }));
+    assert.equal(last.status, 401);
+    assert.equal(last.data.error, LOGIN_FAILURE);
+  }
+  last = await json(await call(db, "/v1/login", { method: "POST", body: { name: "没有这家", password: "wrong-password" } }));
+  assert.equal(last.status, 429);
+  assert.match(last.data.error, /次数已用完/);
+});
