@@ -337,6 +337,11 @@ export function applyAppreciation(base, generated) {
   if ((base?.replaceTitle || !title) && generatedTitle) title = generatedTitle;
   const deep = {};
   for (const key of DEEP_KEYS) deep[key] = String(deepIn[key] || "").trim();
+  // 启明和北辰的回传都不含正文。已有正文保持原样，不用更短或另写的一段换掉；
+  // 套用后若仍是空的，放回读入时记下的原文。
+  const existingBody = String(base?.body || "").trim();
+  const ingested = String(base?.articleText || "").trim();
+  const body = existingBody || ingested;
   return {
     title,
     badge: base?.badge || "own",
@@ -347,7 +352,7 @@ export function applyAppreciation(base, generated) {
     quotes: String(generated?.quotes || "").trim(),
     writingTips: String(generated?.writingTips || "").trim(),
     howToUse: String(generated?.howToUse || "").trim(),
-    body: "",
+    body,
     source: {
       media: sourceIn.media || "",
       date: sourceIn.date || "",

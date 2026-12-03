@@ -56,6 +56,7 @@ test("fills appreciation fields and keeps the source for a later manual save", (
     quotes: "「口号替不了手上的活。」\n——原文",
     writingTips: "抓住对照。",
     howToUse: "换成做法。",
+    body: "这里不该整篇抄进正文栏。",
     deep: { question: "人还该把哪一段留在自己手里？", split: "示例拆法：做到和说到。" },
   });
   const saved = validateEntry(once);
@@ -76,6 +77,41 @@ test("fills appreciation fields and keeps the source for a later manual save", (
   const named = applyAppreciation(uploaded, { title: "纯文本笔记", core: "把日子过成可以回看的句子。" });
   assert.equal(named.title, "纯文本笔记");
   assert.equal(named.replaceTitle, undefined);
+});
+
+test("keeps a filled body and otherwise restores the ingested article", () => {
+  const article = "手里那一下\n\n口号替不了手上的活。账要算完，手艺要守住。";
+  const generated = {
+    title: "不该覆盖的标题",
+    core: "把判断落到谁来负责。",
+    points: "1. 先写一件事。",
+    body: "这里不该整篇抄进正文栏。",
+  };
+  const base = emptyDraft({
+    title: "手里那一下",
+    badge: "own",
+    note: "直接撰写的文字。",
+  });
+  base.articleText = article;
+  const filled = applyAppreciation(base, generated);
+  const saved = validateEntry(filled);
+  assert.equal(saved.title, "手里那一下");
+  assert.equal(saved.body, article);
+  assert.equal(saved.body.includes("这里不该整篇抄进正文栏"), false);
+  assert.match(saved.core, /谁来负责/);
+  assert.equal(filled.articleText, undefined);
+
+  const edited = "用户已经改过的正文，应当留下。";
+  const kept = applyAppreciation(
+    { ...filled, body: edited, articleText: "另一篇更长的原文，不该盖住已经写好的正文。" },
+    { core: "把判断落到谁来负责。", body: "" },
+  );
+  assert.equal(kept.body, edited);
+  assert.equal(kept.core, "把判断落到谁来负责。");
+
+  const again = applyAppreciation(kept, { core: "仍是原来的判断。", body: "模型另写的一段，比用户的正文差。" });
+  assert.equal(again.body, edited);
+  assert.equal(again.core, "仍是原来的判断。");
 });
 
 const DEEP_KEYS = new Set(["split", "paragraph", "era", "sentence", "themes", "question"]);
