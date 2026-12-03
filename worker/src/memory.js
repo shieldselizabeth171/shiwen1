@@ -26,6 +26,10 @@ export function createMemoryDb(initial = {}) {
     async passwordTaken(passwordHash) {
       return passwords.has(passwordHash);
     },
+    async getPasswordByHash(passwordHash) {
+      const record = passwords.get(passwordHash);
+      return record ? { ...record } : null;
+    },
     async getPagePassword(pageId) {
       for (const record of passwords.values()) {
         if (record.pageId === pageId) return { ...record };

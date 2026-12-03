@@ -111,6 +111,14 @@ function setBusy(button, busy, label) {
   if (label) button.textContent = label;
 }
 
+function reveal(node) {
+  const root = document.documentElement;
+  const previous = root.style.scrollBehavior;
+  root.style.scrollBehavior = "auto";
+  node.scrollIntoView({ block: "center" });
+  root.style.scrollBehavior = previous;
+}
+
 async function renderHome(main) {
   document.title = "个人页面 · 长文赏析";
   main.replaceChildren();
@@ -119,7 +127,7 @@ async function renderHome(main) {
       el("header", { class: "hero" }, [el("h1", { text: "个人页面" })]),
       el("div", {
         class: "notice",
-        text: "个人页面的保存服务尚未配置。请管理员按仓库说明部署免费的 Cloudflare Worker，并将地址写入 js/config.js。配置完成前，无法创建可分享的页面。",
+        text: "个人页面的保存服务尚未配置。请管理员按仓库说明部署免费的 Cloudflare Worker，并将地址写入 js/config.js。配置完成前，无法登录已有文库，也无法创建可分享的文库。",
       }),
       homeHint(),
     );
@@ -133,10 +141,10 @@ async function renderHome(main) {
   }
   main.append(
     el("header", { class: "hero" }, [
-      el("h1", { text: "创建个人页面" }),
+      el("h1", { text: "个人页面" }),
       el("p", {
         class: "lead",
-        text: "公开目录中的赏析不受影响。所写内容只出现在创建者的页面上。他人通过分享链接只能阅读，不能修改。",
+        text: "公开目录中的赏析不受影响。所写内容只出现在创建者的文库中。他人通过分享链接只能阅读，不能修改。换用其他浏览器时，可登录已有文库，也可另行创建一个。",
       }),
     ]),
   );
@@ -145,7 +153,50 @@ async function renderHome(main) {
     main.append(homeHint());
     return;
   }
-  const status = el("div");
+
+  const loginStatus = el("div");
+  const loginNameInput = textInput("name");
+  loginNameInput.id = "login-name";
+  loginNameInput.maxLength = 40;
+  loginNameInput.placeholder = "请填写文库当前的名称";
+  const loginPasswordInput = el("input", {
+    type: "password",
+    name: "password",
+    autocomplete: "current-password",
+  });
+  loginPasswordInput.id = "login-password";
+  loginPasswordInput.maxLength = 40;
+  const loginButton = el("button", { class: "btn btn-primary", type: "submit", id: "login-page", text: "登录" });
+  const loginForm = el("form", { class: "panel", id: "login-form", role: "tabpanel" }, [
+    el("h2", { id: "login-heading", text: "登录已有文库" }),
+    el("p", {
+      class: "hint",
+      text: "请填写该文库当前的名称和编辑密码。名称与密码须同时正确。若曾经修改过名称，请填写修改后的名称。系统生成的旧版长密钥不能作为登录密码；打开分享链接后，仍可选择「我是创建者，在此设备上继续编辑」，输入该密钥以恢复编辑。",
+    }),
+    field("文库名称", loginNameInput),
+    field("编辑密码", loginPasswordInput),
+    el("div", { class: "actions" }, [loginButton]),
+    loginStatus,
+  ]);
+  loginForm.setAttribute("aria-labelledby", "login-heading");
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    loginStatus.replaceChildren();
+    const pageName = loginNameInput.value.trim();
+    const pagePassword = loginPasswordInput.value.trim();
+    setBusy(loginButton, true, "正在登录…");
+    try {
+      const loggedIn = await api.loginPage(pageName, pagePassword);
+      remember(loggedIn.id, loggedIn.name, pagePassword);
+      location.href = pageHref(loggedIn.id);
+    } catch (error) {
+      loginStatus.append(message(error.message || "文库名称或编辑密码不正确。"));
+      reveal(loginStatus);
+      setBusy(loginButton, false, "登录");
+    }
+  });
+
+  const createStatus = el("div");
   const name = textInput("name");
   name.id = "page-name";
   name.maxLength = 40;
@@ -156,29 +207,33 @@ async function renderHome(main) {
   password.maxLength = 40;
   password.required = true;
   const button = el("button", { class: "btn btn-primary", type: "submit", id: "create-page", text: "创建页面" });
-  const form = el("form", { class: "panel" }, [
+  const form = el("form", { class: "panel", id: "create-form", role: "tabpanel" }, [
+    el("h2", { id: "create-heading", text: "创建新文库" }),
     field("页面名称", name),
     field("编辑密码", password),
     el("p", {
       class: "hint key-soon",
-      text: "请自行设置编辑密码，至少 6 个字符。请勿使用过于简单的密码，例如纯数字或与页面名称相同。此密码不可与他人重复。分享链接中不包含密码。",
+      text: "请自行设置编辑密码，至少 6 个字符。请勿使用过于简单的密码，例如纯数字或与页面名称相同。此密码不可与他人重复。分享链接中不包含密码。已有文库的人仍可再创建一个。",
     }),
     el("div", { class: "actions" }, [button]),
-    status,
+    createStatus,
   ]);
+  form.setAttribute("aria-labelledby", "create-heading");
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    status.replaceChildren();
+    createStatus.replaceChildren();
     let pageName = "";
     const pagePassword = password.value.trim();
     try {
       pageName = cleanName(name.value);
     } catch (error) {
-      status.append(message(error.message));
+      createStatus.append(message(error.message));
+      reveal(createStatus);
       return;
     }
     if ([...pagePassword].length < 6) {
-      status.append(message("编辑密码至少需要 6 个字符。"));
+      createStatus.append(message("编辑密码至少需要 6 个字符。"));
+      reveal(createStatus);
       return;
     }
     setBusy(button, true, "正在创建…");
@@ -187,18 +242,44 @@ async function renderHome(main) {
       remember(created.id, created.name, pagePassword);
       location.href = pageHref(created.id);
     } catch (error) {
-      status.append(message(error.message || "创建未成功。"));
+      createStatus.append(message(error.message || "创建未成功。"));
+      reveal(createStatus);
       setBusy(button, false, "创建页面");
     }
   });
-  main.append(form, homeHint());
+
+  const loginTab = el("button", { type: "button", role: "tab", id: "tab-login", text: "登录已有文库" });
+  const createTab = el("button", { type: "button", role: "tab", id: "tab-create", text: "创建新文库" });
+  loginTab.setAttribute("aria-controls", "login-form");
+  createTab.setAttribute("aria-controls", "create-form");
+  function selectHome(which) {
+    const loginOn = which === "login";
+    loginTab.setAttribute("aria-selected", loginOn ? "true" : "false");
+    createTab.setAttribute("aria-selected", loginOn ? "false" : "true");
+    loginForm.hidden = !loginOn;
+    form.hidden = loginOn;
+  }
+  loginTab.addEventListener("click", () => {
+    selectHome("login");
+    loginNameInput.focus();
+  });
+  createTab.addEventListener("click", () => {
+    selectHome("create");
+    name.focus();
+  });
+  selectHome("login");
+  const tabs = el("div", { class: "method-tabs home-tabs", role: "tablist", "aria-label": "登录或创建文库" }, [
+    loginTab,
+    createTab,
+  ]);
+  main.append(tabs, loginForm, form, homeHint());
   const known = Object.entries(readStore().names);
   if (known.length) {
     const list = el("ol");
     for (const [id, title] of known) {
       list.append(el("li", {}, [el("a", { href: `p.html?id=${encodeURIComponent(id)}`, text: title })]));
     }
-    main.append(el("section", { class: "issue" }, [el("h2", { text: "本浏览器中创建过的页面" }), list]));
+    main.append(el("section", { class: "issue" }, [el("h2", { text: "本浏览器中已打开过的文库" }), list]));
   }
 }
 
@@ -801,7 +882,7 @@ async function renderPage(main, id, mode) {
     main.replaceChildren(
       el("header", { class: "hero" }, [el("h1", { text: "页面无法打开" })]),
       message(error.message || "未找到该页面。"),
-      el("p", {}, [el("a", { href: "p.html", text: "创建个人页面" })]),
+      el("p", {}, [el("a", { href: "p.html", text: "返回个人页面" })]),
       homeHint(),
     );
     return;

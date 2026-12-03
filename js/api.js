@@ -91,6 +91,7 @@ export async function interpretFetchResult(result, url) {
 export const api = {
   health: () => request("/v1/health"),
   createPage: (name, password) => request("/v1/pages", { method: "POST", json: { name, password } }),
+  loginPage: (name, password) => request("/v1/login", { method: "POST", json: { name, password } }),
   getPage: (id, token) => request(`/v1/pages/${encodeURIComponent(id)}`, { token }),
   renamePage: (id, token, name) => request(`/v1/pages/${encodeURIComponent(id)}`, { method: "PATCH", token, json: { name } }),
   deletePage: (id, token) => request(`/v1/pages/${encodeURIComponent(id)}`, { method: "DELETE", token }),
