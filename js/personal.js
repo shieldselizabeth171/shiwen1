@@ -681,6 +681,7 @@ function renderEditor(main, page, token, existing) {
 function showAppreciation(draft, note) {
   const base = emptyDraft(article.extras);
   base.replaceTitle = Boolean(article.extras.replaceTitle);
+  base.articleText = article.text;
   showDraft(applyAppreciation(base, draft), note);
 }
 
