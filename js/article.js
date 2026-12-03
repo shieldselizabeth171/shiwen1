@@ -163,7 +163,7 @@ function assess(input) {
   };
 }
 
-export function extractArticleFromDocument(doc) {
+export function extractArticleFromDocument(doc, options = {}) {
   const meta = readMeta(doc);
   let readabilityText = "";
   let readabilityTitle = "";
@@ -177,12 +177,13 @@ export function extractArticleFromDocument(doc) {
     readabilityText = "";
   }
   const text = chooseLonger(readabilityText, bestBlock(doc));
+  const htmlLength = Number.isFinite(options.htmlLength) ? options.htmlLength : meta.htmlLength;
   return assess({
     title: cleanTitle(readabilityTitle || meta.title, meta.siteName),
     text,
     pageText: visibleText(doc),
     description: meta.description,
-    htmlLength: meta.htmlLength,
+    htmlLength,
     author: meta.author,
     date: meta.date,
     siteName: meta.siteName,

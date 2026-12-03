@@ -713,12 +713,8 @@ async function runAuto() {
     }
     setBusy(fetchButton, true, "正在读取…");
     try {
-      const response = await api.fetchUrl(page.id, token, url);
-      const kind = response.headers.get("X-Fetch-Kind") || "";
-      const finalUrl = response.headers.get("X-Final-Url") || url;
-      const contentType = response.headers.get("X-Upstream-Content-Type") || "";
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const loaded = await preparedFetched({ kind, bytes, finalUrl, contentType });
+      const fetched = await api.fetchUrl(page.id, token, url);
+      const loaded = await preparedFetched(fetched);
       const arranged = stage(loaded.text, loaded.extras);
       if (!arranged) {
         urlStatus.append(message("已读到全文。请核对内容，再选择整理方式。", "ok"));
