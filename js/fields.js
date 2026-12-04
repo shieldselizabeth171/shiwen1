@@ -327,7 +327,7 @@ function joinNote(current, extra) {
   return `${current}\n${extra}`;
 }
 
-const AUTO_NOTE = "栏目由自动赏析生成，请核对可背句是否出自原文，修改后再保存。";
+export const AUTO_NOTE = "栏目由自动赏析生成，请核对可背句是否出自原文，修改后再保存。";
 
 export function applyAppreciation(base, generated) {
   const sourceIn = base?.source && typeof base.source === "object" ? base.source : {};

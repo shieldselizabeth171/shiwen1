@@ -1000,7 +1000,7 @@ html[data-theme="dark"] button:focus-visible {
     --shadow: none;
   }
   .site-nav, .pager, .skip, .theme-toggle, .to-top, .export-actions,
-  .personal .actions-top, .personal .reading-actions-top { display: none !important; }
+  .personal .actions-top, .personal .reading-actions-top, #owner-catalog { display: none !important; }
   body, .wrap, .issue, .personal .panel, .source-box, .notice, .hedu-box, .deep,
   html[data-theme="dark"] body,
   html[data-theme="dark"] .notice,
