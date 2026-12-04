@@ -675,12 +675,12 @@ function renderEditor(main, page, token, existing) {
   const readyStatus = el("div", { id: "appreciate-status" });
   const autoButton = el("button", { class: "btn btn-primary", type: "button", id: "auto-appreciate", text: "启明" });
   const grokButton = el("button", { class: "btn btn-primary", type: "button", id: "grok-appreciate", text: "北辰" });
-  const localButton = el("button", { class: "btn btn-primary", type: "button", id: "local-appreciate", text: "本地" });
+  const localButton = el("button", { class: "btn btn-primary", type: "button", id: "local-appreciate", text: "辅星" });
   const manualButton = el("button", { class: "btn btn-quiet", type: "button", id: "arrange-manual", text: "按小标题整理" });
   const grokHint = el("p", {
     class: "hint",
     id: "grok-hint",
-    text: "北辰尚未配置。管理员尚未在保存服务中设置 webhook 与写回密钥，目前无法将赏析回传到网页。请先使用启明或本地，或按小标题整理。",
+    text: "北辰尚未配置。管理员尚未在保存服务中设置 webhook 与写回密钥，目前无法将赏析回传到网页。请先使用启明或辅星，或按小标题整理。",
   });
   grokButton.disabled = true;
   const savedLocal = readLocalAiSettings(localStorage);
@@ -741,7 +741,7 @@ function renderEditor(main, page, token, existing) {
         localButton,
         el("p", {
           class: "hint",
-          text: "用你自己电脑上的模型来写，例如 Ollama 或 LM Studio。地址和密钥只留在这台浏览器里，不会发给保存服务，也不会占用北辰。",
+          text: "辅星用你自己电脑上的模型来写，例如 Ollama 或 LM Studio。地址和密钥只留在这台浏览器里，不会发给保存服务，也不会占用北辰。",
         }),
         el("p", { class: "hint", id: "local-device-hint", text: localDeviceHint(isHandheld()) }),
         field("接口地址", localBase),
@@ -750,7 +750,7 @@ function renderEditor(main, page, token, existing) {
         el("p", { class: "hint local-fallback-title", text: "如果连不上" }),
         el("p", {
           class: "hint",
-          text: "复制提示词到本机模型里，生成后把完整回复贴回来。这样不需要网页直接连上本地服务。",
+          text: "复制提示词到本机模型里，生成后把完整回复贴回来。这样不需要网页直接连上辅星。",
         }),
         el("div", { class: "actions" }, [localCopy, localApply]),
         localReply,
@@ -827,16 +827,16 @@ function renderEditor(main, page, token, existing) {
     }
     const settings = currentLocalSettings();
     setChoiceBusy(true);
-    setBusy(localButton, true, "正在连接本地模型…");
+    setBusy(localButton, true, "正在连接辅星…");
     try {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
       const parsed = await callLocalModel(settings, article.text, titleHint, localContext());
       showAppreciation(parsed.draft, localResultNote(parsed.via));
     } catch (error) {
-      localStatus.append(message(error.message || "本地模型没有写完。仍可复制提示词，或按小标题整理。"));
+      localStatus.append(message(error.message || "辅星没有写完。仍可复制提示词，或按小标题整理。"));
       if (error.kind === "connect") localReply.focus();
     } finally {
-      setBusy(localButton, false, "本地");
+      setBusy(localButton, false, "辅星");
       setChoiceBusy(false);
     }
   }
@@ -1076,7 +1076,7 @@ async function runAuto() {
       urlStatus,
     ]),
     paste: el("div", { role: "tabpanel", id: "panel-paste" }, [
-      el("p", { class: "hint", text: "请在此粘贴正文，或直接输入。点击「使用这段文字」后，若识别出至少两个赏析小标题，将直接填入对应栏目；否则再选择启明、本地、北辰，或按小标题整理。" }),
+      el("p", { class: "hint", text: "请在此粘贴正文，或直接输入。点击「使用这段文字」后，若识别出至少两个赏析小标题，将直接填入对应栏目；否则再选择启明、辅星、北辰，或按小标题整理。" }),
       paste,
       el("div", { class: "actions" }, [usePaste]),
       pasteStatus,
@@ -1084,7 +1084,7 @@ async function runAuto() {
     photo: el("div", { role: "tabpanel", id: "panel-photo" }, [
       el("p", {
         class: "hint",
-        text: "用截图或照片读入文章。识别在这台浏览器里完成，不把图片发给保存服务，也不会自动调用北辰。请先核对文字，再保存，或另行选择启明、本地、北辰。",
+        text: "用截图或照片读入文章。识别在这台浏览器里完成，不把图片发给保存服务，也不会自动调用北辰。请先核对文字，再保存，或另行选择启明、辅星、北辰。",
       }),
       photoDrop,
       photoReview,
@@ -1115,7 +1115,7 @@ async function runAuto() {
   selectTab("paste");
   const methods = el("section", { class: "panel", id: "methods" }, [
     el("h2", { text: "导入文章" }),
-    el("p", { class: "hint", text: "四种方式任选其一。读入后若识别出至少两个赏析小标题，将直接填入对应栏目，供核对后保存；否则可选择启明、本地、北辰，或按小标题整理。结果不会自动保存。" }),
+    el("p", { class: "hint", text: "四种方式任选其一。读入后若识别出至少两个赏析小标题，将直接填入对应栏目，供核对后保存；否则可选择启明、辅星、北辰，或按小标题整理。结果不会自动保存。" }),
     tabs,
     panels.file,
     panels.url,

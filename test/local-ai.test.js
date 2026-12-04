@@ -34,6 +34,8 @@ test("local settings stay in their own key and the prompt uses the fixed exam po
   assert.equal(prompt.includes("local-secret"), false);
   assert.equal(prompt.includes("127.0.0.1"), false);
   assert.match(localDeviceHint(true), /手机和平板/);
+  assert.match(localDeviceHint(true), /辅星/);
+  assert.match(localFailureMessage(new TypeError("Failed to fetch"), { handheld: false, securePage: true, baseUrl: "http://127.0.0.1:11434/v1" }), /辅星/);
   assert.match(localFailureMessage(new TypeError("Failed to fetch"), { handheld: true, securePage: true, baseUrl: "http://127.0.0.1:11434/v1" }), /复制提示词/);
   assert.equal(isHandheld({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", maxTouchPoints: 1 }), true);
   assert.equal(isHandheld({ userAgent: "Mozilla/5.0", maxTouchPoints: 0 }), false);
@@ -179,7 +181,7 @@ test("the editor offers local appreciation and a paste fallback without calling 
     document.querySelector("#paste-text").value = article;
     document.querySelector("#use-paste").click();
     assert.equal(document.querySelector("#read-ready").hidden, false);
-    assert.equal(document.querySelector("#local-appreciate").textContent, "本地");
+    assert.equal(document.querySelector("#local-appreciate").textContent, "辅星");
     assert.match(document.querySelector("#local-device-hint").textContent, /复制提示词|贴回来/);
     document.querySelector("#local-base").value = "http://127.0.0.1:11434/v1";
     document.querySelector("#local-model").value = "qwen2.5:7b";
