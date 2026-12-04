@@ -186,12 +186,16 @@ test("the editor offers local appreciation and a paste fallback without calling 
     document.querySelector("#use-paste").click();
     assert.equal(document.querySelector("#read-ready").hidden, false);
     assert.equal(document.querySelector("#local-appreciate").textContent, "辅星");
+    assert.equal(document.querySelector("#local-choice-hint").textContent, "用你自己的 AI 写赏析。");
+    assert.equal(document.querySelector("#local-open"), null);
+    assert.equal(document.querySelector("#local-settings").hidden, true);
     assert.match(document.querySelector("#local-device-hint").textContent, /复制提示词|贴回来/);
     document.querySelector("#local-base").value = "http://127.0.0.1:11434/v1";
     document.querySelector("#local-model").value = "qwen2.5:7b";
     document.querySelector("#local-key").value = "local-secret";
     document.querySelector("#local-appreciate").click();
     await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(document.querySelector("#local-settings").hidden, false);
     assert.match(document.querySelector("#local-status").textContent, /复制提示词/);
     assert.equal(calls.some((call) => call.includes("/v1/appreciate")), false);
     assert.equal(calls.some((call) => call.includes("127.0.0.1:11434")), true);
@@ -216,6 +220,9 @@ test("the editor offers local appreciation and a paste fallback without calling 
     assert.match(document.querySelector("[name=body]").value, /手艺要守住/);
     assert.equal(calls.some((call) => call.includes("grok") || call.includes("/v1/appreciate")), false);
     assert.equal(document.querySelector("#composer").hidden, false);
+    document.querySelector("#auto-appreciate").click();
+    assert.equal(document.querySelector("#local-settings").hidden, true);
+    await new Promise((resolve) => setTimeout(resolve, 30));
   } finally {
     delete globalThis.SHIWEN_NO_BOOT;
     globalThis.window = previous.window;

@@ -713,7 +713,6 @@ function renderEditor(main, page, token, existing) {
   localReply.placeholder = "把模型的完整回复贴在这里。可以是 JSON，也可以按「核心观点」「叙述要点」这样的小标题分段。";
   const localCopy = el("button", { class: "btn btn-quiet", type: "button", id: "local-copy", text: "复制提示词" });
   const localApply = el("button", { class: "btn btn-primary", type: "button", id: "local-apply", text: "填入回复" });
-  const localOpen = el("button", { type: "button", class: "btn btn-quiet", id: "local-open", text: "辅星的设置" });
   function currentLocalSettings() {
     return writeLocalAiSettings(localStorage, {
       baseUrl: localBase.value.trim(),
@@ -741,9 +740,9 @@ function renderEditor(main, page, token, existing) {
         localButton,
         el("p", {
           class: "hint",
-          text: "用你电脑上的模型来写。连不上就复制提示词，把回复贴回来。",
+          id: "local-choice-hint",
+          text: "用你自己的 AI 写赏析。",
         }),
-        localOpen,
       ]),
     ]),
     el("div", { id: "local-settings", hidden: true }, [
@@ -828,10 +827,20 @@ function renderEditor(main, page, token, existing) {
     };
   }
 
+  function localSettingsPanel() {
+    return document.querySelector("#local-settings");
+  }
+
   function showLocalSettings() {
-    const panel = document.querySelector("#local-settings");
-    if (panel) panel.hidden = false;
-    if (panel) scrollBelowNav(panel);
+    const panel = localSettingsPanel();
+    if (!panel) return;
+    panel.hidden = false;
+    scrollBelowNav(panel);
+  }
+
+  function hideLocalSettings() {
+    const panel = localSettingsPanel();
+    if (panel) panel.hidden = true;
   }
 
   async function runLocal() {
@@ -879,6 +888,7 @@ function showAppreciation(draft, note) {
 
 async function runAuto() {
     if (!article) return;
+    hideLocalSettings();
     readyStatus.replaceChildren();
     if ([...article.text].length < 80) {
       readyStatus.append(message("这篇文章太短，无法生成赏析。请更换一篇完整文章，或改为按小标题整理。"));
@@ -914,6 +924,7 @@ async function runAuto() {
 
   async function runGrok() {
     if (!article) return;
+    hideLocalSettings();
     readyStatus.replaceChildren();
     if ([...article.text].length < 80) {
       readyStatus.append(message("这篇文章太短，无法生成赏析。请更换一篇完整文章，或改为按小标题整理。"));
@@ -945,7 +956,6 @@ async function runAuto() {
   localButton.addEventListener("click", () => {
     runLocal();
   });
-  localOpen.addEventListener("click", showLocalSettings);
   localCopy.addEventListener("click", async () => {
     if (!article) return;
     currentLocalSettings();
