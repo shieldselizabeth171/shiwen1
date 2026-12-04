@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseHTML } from "linkedom";
 
@@ -253,7 +254,26 @@ test("draft and edit views share one save path at the top and bottom", async () 
   }
 });
 
-test("reading view repeats delete with the same confirmation, and guests do not see it", async () => {
+test("print css hides the reading view top action bar", () => {
+  const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
+  const print = css.slice(css.indexOf("@media print"));
+  assert.match(print, /\.personal \.reading-actions-top/);
+  assert.equal(print.includes("entry-delete-top"), false);
+});
+
+function readingBars() {
+  return [...document.querySelectorAll(".pager")];
+}
+
+function barSnapshot(bar) {
+  return [...bar.children].map((node) => ({
+    tag: node.tagName,
+    text: node.textContent,
+    href: node.getAttribute("href"),
+  }));
+}
+
+test("reading view repeats the full action bar at the top and bottom", async () => {
   canEdit = true;
   installDom();
   installFetch();
@@ -270,16 +290,32 @@ test("reading view repeats delete with the same confirmation, and guests do not 
     await boot();
     const view = document.querySelector("#entry-view");
     const buttons = [...document.querySelectorAll(".delete-entry")];
+    const ownerActions = [
+      { tag: "BUTTON", text: "复制本则链接", href: null },
+      { tag: "A", text: "返回本页", href: `p.html?id=${encodeURIComponent(pageId)}` },
+      { tag: "A", text: "返回首页", href: "index.html" },
+      { tag: "A", text: "修改", href: `p.html?id=${encodeURIComponent(pageId)}&e=${encodeURIComponent(entryId)}&edit=1` },
+      { tag: "BUTTON", text: "删除本则", href: null },
+    ];
     assert.ok(view);
     assert.equal(buttons.length, 2);
     assert.equal(document.querySelectorAll("#delete-entry").length, 1);
     assert.equal(document.querySelector("#delete-entry"), buttons[1]);
     assert.equal(buttons[1].closest(".pager") != null, true);
-    const topBar = document.querySelector(".entry-delete-top");
+    const bars = readingBars();
+    assert.equal(bars.length, 2);
+    const topBar = document.querySelector(".reading-actions-top");
+    const bottomBar = bars[1];
+    assert.equal(topBar, bars[0]);
+    assert.equal(topBar.classList.contains("pager"), true);
+    assert.equal(bottomBar.classList.contains("reading-actions-top"), false);
+    assert.equal(document.querySelector(".entry-delete-top"), null);
     assert.equal(topBar.contains(buttons[0]), true);
+    assert.equal(bottomBar.contains(buttons[1]), true);
+    assert.deepEqual(barSnapshot(topBar), ownerActions);
+    assert.deepEqual(barSnapshot(bottomBar), ownerActions);
     assert.equal(topBar.compareDocumentPosition(view) & FOLLOWING, FOLLOWING);
-    assert.equal(view.compareDocumentPosition(document.querySelector(".pager")) & FOLLOWING, FOLLOWING);
-    for (const button of buttons) assert.equal(button.textContent, "删除本则");
+    assert.equal(view.compareDocumentPosition(bottomBar) & FOLLOWING, FOLLOWING);
     assert.equal(document.querySelector("#entry-form"), null);
 
     const before = calls.length;
@@ -304,7 +340,9 @@ test("reading view repeats delete with the same confirmation, and guests do not 
     setPageUrl(`?id=${pageId}&e=${entryId}&edit=1`);
     await boot();
     assert.equal(document.querySelectorAll(".delete-entry").length, 0);
+    assert.equal(document.querySelector(".reading-actions-top"), null);
     assert.ok(document.querySelector("#entry-form"));
+    assert.equal(document.querySelector("#entry-form").querySelector(".actions-top") != null, true);
 
     canEdit = false;
     setPageUrl(`?id=${pageId}&e=${entryId}`);
@@ -312,6 +350,19 @@ test("reading view repeats delete with the same confirmation, and guests do not 
     assert.ok(document.querySelector("#entry-view"));
     assert.equal(document.querySelectorAll(".delete-entry").length, 0);
     assert.equal(document.querySelector("#delete-entry"), null);
+    const guestBars = readingBars();
+    const guestActions = [
+      { tag: "BUTTON", text: "复制本则链接", href: null },
+      { tag: "A", text: "返回本页", href: `p.html?id=${encodeURIComponent(pageId)}` },
+      { tag: "A", text: "返回首页", href: "index.html" },
+    ];
+    assert.equal(guestBars.length, 2);
+    assert.equal(guestBars[0].classList.contains("reading-actions-top"), true);
+    assert.equal(guestBars[1].classList.contains("reading-actions-top"), false);
+    assert.deepEqual(barSnapshot(guestBars[0]), guestActions);
+    assert.deepEqual(barSnapshot(guestBars[1]), guestActions);
+    assert.equal(guestBars[0].textContent.includes("修改"), false);
+    assert.equal(guestBars[1].textContent.includes("删除"), false);
   } finally {
     canEdit = true;
     delete window.confirm;

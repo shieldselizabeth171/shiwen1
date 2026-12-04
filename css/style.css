@@ -416,9 +416,11 @@ footer.site-foot a { color: var(--muted); }
   padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--line);
 }
-.personal .entry-delete-top {
+.personal .reading-actions-top {
   margin: 0.15rem 0 0.35rem;
+  padding-top: 0;
   padding-bottom: 0.7rem;
+  border-top: none;
   border-bottom: 1px solid var(--line);
 }
 .personal .btn {
@@ -654,7 +656,7 @@ a:active {
 }
 
 @media print {
-  .site-nav, .pager, .skip, .personal .actions-top, .personal .entry-delete-top { display: none !important; }
+  .site-nav, .pager, .skip, .personal .actions-top, .personal .reading-actions-top { display: none !important; }
   body, .wrap { background: #fff; }
   a { color: inherit; text-decoration: none; }
 }

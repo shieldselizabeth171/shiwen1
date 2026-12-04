@@ -5,7 +5,7 @@ import { HEALTH_TIMEOUT_MS, SAVE_SERVICE_UNREACHABLE } from "../js/api.js";
 
 const origin = "http://127.0.0.1:8091/p.html";
 const UNCONFIGURED =
-  "个人页面的保存服务尚未配置。请管理员按仓库说明部署免费的 Cloudflare Worker，并将地址写入 js/config.js。配置完成前，无法登录已有文库，也无法创建可分享的文库。";
+  "自留文库的保存服务尚未配置。请管理员按仓库说明部署免费的 Cloudflare Worker，并将地址写入 js/config.js。配置完成前，无法登录已有文库，也无法创建可分享的文库。";
 
 function memoryStorage() {
   const map = new Map();
@@ -30,7 +30,7 @@ function jsonResponse(data, status = 200) {
 }
 
 const { window, document } = parseHTML(
-  '<!DOCTYPE html><html><head><title>个人页面 · 长文赏析</title></head><body><main id="main"><p>正在加载…</p></main></body></html>',
+  '<!DOCTYPE html><html><head><title>自留文库 · 时文细读站</title></head><body><main id="main"><p>正在加载…</p></main></body></html>',
 );
 window.HTMLElement.prototype.scrollIntoView = () => {};
 window.HTMLElement.prototype.focus = () => {};
@@ -114,7 +114,7 @@ test("empty API base still says the service is not configured", async () => {
   await boot();
   const text = mainText();
   assert.equal(text.includes(UNCONFIGURED), true);
-  assert.equal(document.title, "个人页面 · 长文赏析");
+  assert.equal(document.title, "自留文库 · 时文细读站");
   assert.equal(text.includes("正在连接保存服务"), false);
   assert.equal(text.includes("尚未部署"), false);
   assert.equal(text.includes(SAVE_SERVICE_UNREACHABLE), false);
@@ -135,7 +135,7 @@ test("home shows a waiting line before the health check returns", async () => {
   const pending = boot();
   const text = mainText();
   assert.equal(text.includes("正在加载"), false);
-  assert.equal(text.includes("个人页面"), true);
+  assert.equal(text.includes("自留文库"), true);
   assert.equal(text.includes("公开目录中的赏析不受影响"), true);
   assert.equal(text.includes("正在连接保存服务"), true);
   assert.equal(document.querySelector("#save-service-status").getAttribute("role"), "status");
@@ -166,7 +166,7 @@ test("a failed health check no longer mentions a missing deploy", async () => {
   assert.equal(text.includes("尚未配置"), false);
   assert.equal(text.includes("等待管理员完成配置"), false);
   assert.equal(text.includes("正在连接保存服务"), false);
-  assert.equal(document.querySelector("h1").textContent, "个人页面");
+  assert.equal(document.querySelector("h1").textContent, "自留文库");
   assert.equal(document.querySelector("#login-form"), null);
   assert.ok(document.querySelector(".msg"));
   assert.equal(mainText().includes("返回首页"), true);
