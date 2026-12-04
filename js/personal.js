@@ -2,6 +2,23 @@ import { api, apiBase, ApiError, SAVE_SERVICE_UNREACHABLE } from "./api.js";
 import { el } from "./dom.js";
 import { preparedFetched, preparedUpload } from "./files.js";
 import { applyAppreciation, emptyDraft, headingArrangement, textToDraft } from "./fields.js";
+import {
+  appreciationComplete,
+  beichenPollInterval,
+  beichenSourceText,
+  beichenStartBlock,
+  BEICHEN_FAILED,
+  BEICHEN_NO_JOB,
+  buildPublishBundle,
+  isOwnerLibrary,
+  pollBeichenJob,
+  previousCatalogItem,
+  publicEssayFile,
+  publishRequestPayload,
+  readOwnerCatalogState,
+  shouldAutoStartBeichen,
+  writeOwnerCatalogEntry,
+} from "./owner-catalog.js";
 import { essayReturnPath, essayTransferTarget } from "./transfer.js";
 import { renderEntry } from "./render.js";
 import { cleanName, PublicError, validateEntry } from "../worker/src/validate.js";
@@ -754,6 +771,10 @@ async function renderEditor(main, page, token, existing) {
       const saved = existing
         ? await api.updateEntry(page.id, token, existing.id, entry)
         : await api.createEntry(page.id, token, entry);
+      const stored = { ...entry, id: saved.entry && saved.entry.id };
+      if (shouldAutoStartBeichen({ pageId: page.id, entry: stored, firstSave: !existing, canEdit: Boolean(page.canEdit) })) {
+        await startOwnerBeichen(page, token, stored);
+      }
       location.href = pageHref(page.id, saved.entry.id);
     } catch (error) {
       showFormMessage(error.message || "保存未成功。");
@@ -1054,14 +1075,7 @@ async function runAuto() {
   }
 
   async function pollGrok(jobId) {
-    const started = Date.now();
-    while (Date.now() - started < 6 * 60 * 1000) {
-      const job = await api.appreciateJob(page.id, token, jobId);
-      if (job.status === "done" && job.draft && job.draft.core) return job.draft;
-      if (job.status === "failed") throw new Error(job.error || "北辰未能将赏析回传到网页。");
-      await new Promise((resolve) => setTimeout(resolve, 4000));
-    }
-    throw new Error("已等待数分钟，网页尚未收到回传。若结果只留在对话中，本页无法接收。可稍后查看，或改用启明。");
+    return pollBeichenJob(() => api.appreciateJob(page.id, token, jobId), { intervalMs: beichenPollInterval() });
   }
 
   async function runGrok() {
@@ -1078,11 +1092,11 @@ async function runAuto() {
     try {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
       const started = await api.appreciate(page.id, token, article.text, titleHint, "grok");
-      if (!started.jobId) throw new Error("北辰未能开始。");
+      if (!started.jobId) throw new Error(BEICHEN_NO_JOB);
       const draft = await pollGrok(started.jobId);
       showAppreciation(draft, "北辰已回传。请修改并核对可背句是否出自原文，然后再保存。当前尚未保存。");
     } catch (error) {
-      readyStatus.append(message(error.message || "北辰未能将赏析回传到网页。可改用启明，或按小标题整理。"));
+      readyStatus.append(message(error.message || `${BEICHEN_FAILED}可改用启明，或按小标题整理。`));
     } finally {
       setBusy(grokButton, false, "北辰");
       setChoiceBusy(false);
@@ -1326,6 +1340,211 @@ async function runAuto() {
   return { showDraft };
 }
 
+let ownerWatch = 0;
+
+async function startOwnerBeichen(page, token, entry) {
+  const block = beichenStartBlock(entry);
+  if (block) {
+    return writeOwnerCatalogEntry(localStorage, entry.id, { autoStarted: true, jobId: "", error: block, pendingDraft: null });
+  }
+  try {
+    const started = await api.appreciate(page.id, token, beichenSourceText(entry), entry.title || "", "grok");
+    if (!started || !started.jobId) throw new Error(BEICHEN_NO_JOB);
+    return writeOwnerCatalogEntry(localStorage, entry.id, {
+      autoStarted: true,
+      jobId: started.jobId,
+      error: "",
+      pendingDraft: null,
+    });
+  } catch (error) {
+    const message = error.message || `${BEICHEN_FAILED}可改用启明，或按小标题整理。`;
+    return writeOwnerCatalogEntry(localStorage, entry.id, { autoStarted: true, jobId: "", error: message, pendingDraft: null });
+  }
+}
+
+function ownerEntryState(entryId) {
+  const data = readOwnerCatalogState(localStorage);
+  const state = data[entryId];
+  return state && typeof state === "object" ? state : {};
+}
+
+function mountOwnerCatalog(page, entry, token) {
+  if (!page.canEdit || !isOwnerLibrary(page.id)) return null;
+  const watch = ++ownerWatch;
+  const status = el("div", { id: "owner-catalog-status" });
+  const actions = el("div", { class: "actions", id: "owner-catalog-actions" });
+  const result = el("div", { id: "owner-catalog-result" });
+  const panel = el("section", { class: "panel", id: "owner-catalog" }, [
+    el("h2", { text: "核对后收入公开目录" }),
+    el("p", {
+      class: "hint",
+      text: "只有你确认之后，才会准备公开页面。未确认的只留在这本文库。公开要另开拉取请求，你同意合并之前，网站不会改变。",
+    }),
+    status,
+    actions,
+    result,
+  ]);
+
+  function paint() {
+    const state = ownerEntryState(entry.id);
+    const complete = appreciationComplete(entry);
+    status.replaceChildren();
+    actions.replaceChildren();
+    if (state.error) status.append(message(state.error));
+    if (state.jobId) {
+      status.append(message("已通知北辰开始撰写。这只表示已经开始，尚未完成。写完后填入本则，供你核对。确认之前不会进入公开目录。", "ok", false));
+      return;
+    }
+    if (state.pendingDraft && complete) {
+      status.append(message("北辰已写好。本则已有完整赏析，没有替换。", "ok", false));
+      const keep = el("button", { type: "button", class: "btn btn-quiet", id: "keep-appreciation", text: "保留现有赏析" });
+      const replace = el("button", { type: "button", class: "btn btn-primary", id: "use-beichen-draft", text: "改用北辰这一版" });
+      keep.addEventListener("click", () => {
+        writeOwnerCatalogEntry(localStorage, entry.id, { pendingDraft: null, error: "" });
+        paint();
+      });
+      replace.addEventListener("click", () => {
+        applyOwnerDraft(state.pendingDraft, { force: true });
+      });
+      actions.append(keep, replace);
+      return;
+    }
+    if (state.pendingDraft) {
+      const fill = el("button", { type: "button", class: "btn btn-primary", id: "apply-beichen-draft", text: "填入北辰稿" });
+      fill.addEventListener("click", () => applyOwnerDraft(state.pendingDraft, { force: true }));
+      actions.append(fill);
+    }
+    if (state.confirmed) {
+      status.append(message("上次已经准备过发布文件。网站还没有更新，要等拉取请求合并。", "ok", false));
+    }
+    const publish = el("button", {
+      type: "button",
+      class: "btn btn-primary",
+      id: "publish-catalog",
+      text: "发布到公开目录",
+    });
+    publish.disabled = !complete;
+    if (!complete) {
+      status.append(message("赏析栏目还没有写齐。北辰写完，或你补全并保存之后，才能确认发布。", "ok", false));
+    }
+    publish.addEventListener("click", () => confirmPublish());
+    actions.append(publish);
+    const ask = el("button", { type: "button", class: "btn btn-quiet", id: "owner-beichen", text: "请北辰撰写" });
+    ask.addEventListener("click", () => askBeichen(complete));
+    actions.append(ask);
+  }
+
+  async function askBeichen(complete) {
+    if (complete && !window.confirm("本则已有完整赏析。改用北辰会替换这些栏目，正文不会改。确定继续吗？")) return;
+    for (const button of actions.querySelectorAll("button")) button.disabled = true;
+    const state = await startOwnerBeichen(page, token, entry);
+    if (watch !== ownerWatch) return;
+    paint();
+    if (state.jobId) followOwnerJob(watch, state.jobId);
+  }
+
+  async function applyOwnerDraft(draft, { force }) {
+    try {
+      const fresh = await api.getPage(page.id, token);
+      const current = (fresh.page.entries || []).find((item) => item.id === entry.id) || entry;
+      if (!force && appreciationComplete(current)) {
+        writeOwnerCatalogEntry(localStorage, entry.id, { jobId: "", error: "", pendingDraft: draft });
+        if (watch === ownerWatch) {
+          paint();
+          location.href = pageHref(page.id, entry.id);
+        }
+        return;
+      }
+      const next = applyAppreciation(
+        { ...current, articleText: current.body || "", replaceTitle: !String(current.title || "").trim() },
+        draft,
+      );
+      await api.updateEntry(page.id, token, entry.id, next);
+      writeOwnerCatalogEntry(localStorage, entry.id, { jobId: "", error: "", pendingDraft: null, autoStarted: true });
+      if (watch === ownerWatch) location.href = pageHref(page.id, entry.id);
+    } catch (error) {
+      writeOwnerCatalogEntry(localStorage, entry.id, {
+        jobId: "",
+        error: error.message || `${BEICHEN_FAILED}可改用启明，或按小标题整理。`,
+        pendingDraft: draft,
+      });
+      if (watch === ownerWatch) paint();
+    }
+  }
+
+  async function followOwnerJob(currentWatch, jobId) {
+    try {
+      const draft = await pollBeichenJob(() => api.appreciateJob(page.id, token, jobId), {
+        intervalMs: beichenPollInterval(),
+      });
+      if (currentWatch !== ownerWatch) return;
+      await applyOwnerDraft(draft, { force: false });
+    } catch (error) {
+      if (currentWatch !== ownerWatch) return;
+      writeOwnerCatalogEntry(localStorage, entry.id, {
+        jobId: "",
+        error: error.message || `${BEICHEN_FAILED}可改用启明，或按小标题整理。`,
+      });
+      paint();
+    }
+  }
+
+  async function confirmPublish() {
+    if (!appreciationComplete(entry)) return;
+    const agreed = window.confirm("确定准备发布到公开目录？这只生成文件，网站要等拉取请求合并之后才会更新。同意之前不要合并。");
+    if (!agreed) return;
+    result.replaceChildren();
+    let indexHtml = "";
+    let previousHtml = "";
+    try {
+      const indexResponse = await fetch("index.html");
+      if (indexResponse.ok) indexHtml = await indexResponse.text();
+    } catch {
+      indexHtml = "";
+    }
+    if (indexHtml) {
+      const earlier = previousCatalogItem(indexHtml, publicEssayFile(entry));
+      if (earlier) {
+        try {
+          const essayResponse = await fetch(earlier.href);
+          if (essayResponse.ok) previousHtml = await essayResponse.text();
+        } catch {
+          previousHtml = "";
+        }
+      }
+    }
+    const bundle = buildPublishBundle({ entry, indexHtml, previousHtml });
+    writeOwnerCatalogEntry(localStorage, entry.id, { confirmed: true, error: "" });
+    const payload = publishRequestPayload(bundle);
+    const paths = bundle.files.map((file) => file.path).join("、");
+    const box = el("div", {}, [
+      el("p", { id: "publish-instructions", text: bundle.instructions }),
+      el("p", { id: "publish-files", text: paths }),
+    ]);
+    for (const warning of bundle.warnings) box.append(el("p", { class: "hint", text: warning }));
+    const area = el("textarea", { id: "publish-request", readonly: "readonly" });
+    area.value = JSON.stringify(payload, null, 2);
+    area.rows = 8;
+    box.append(area);
+    try {
+      const blob = new Blob([area.value], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = el("a", { id: "download-publish-request", href: url, download: "shiwen-publish-request.json", text: "下载发布请求" });
+      box.append(el("p", {}, [link]));
+    } catch {
+      /* 复制框里已经有同一份发布请求。 */
+    }
+    result.append(message("已生成发布文件。公开目录尚未更新。", "ok"));
+    result.append(box);
+    paint();
+  }
+
+  paint();
+  const pending = ownerEntryState(entry.id);
+  if (pending.jobId) followOwnerJob(watch, pending.jobId);
+  return panel;
+}
+
 async function renderPage(main, id, mode) {
   const token = tokenFor(id);
   let result;
@@ -1435,7 +1654,11 @@ async function renderPage(main, id, mode) {
       }
       return el("div", { class: place === "top" ? "pager reading-actions-top" : "pager" }, nodes);
     }
-    main.append(readingBar("top"), view, readingBar("bottom"));
+    const ownerPanel = mountOwnerCatalog(page, entry, token);
+    const reading = [readingBar("top"), view];
+    if (ownerPanel) reading.push(ownerPanel);
+    reading.push(readingBar("bottom"));
+    main.append(...reading);
     return;
   }
   main.append(entryList(page));
