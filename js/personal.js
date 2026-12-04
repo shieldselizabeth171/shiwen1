@@ -1,24 +1,30 @@
 import { api, apiBase, ApiError, SAVE_SERVICE_UNREACHABLE } from "./api.js";
 import { el } from "./dom.js";
-import { blocksFromEntries, createExportBar } from "./export-doc.js";
 import { preparedFetched, preparedUpload } from "./files.js";
 import { applyAppreciation, emptyDraft, headingArrangement, textToDraft } from "./fields.js";
-import {
-  callLocalModel,
-  isHandheld,
-  localDeviceHint,
-  localResultNote,
-  parseLocalReply,
-  promptForCopy,
-  readLocalAiSettings,
-  writeLocalAiSettings,
-} from "./local-ai.js";
-import { assertReviewedText, assessRecognition, ocrRuntime, tidyOcrText } from "./ocr.js";
 import { renderEntry } from "./render.js";
 import { cleanName, PublicError, validateEntry } from "../worker/src/validate.js";
 
 const STORE_KEY = "shiwen.personal.v1";
 const REVEAL_PREFIX = "shiwen.reveal.";
+const BOOT_ERROR_TEXT = "自留文库这一页没有完成加载。请刷新后再试。已打开过的文库仍留在这台浏览器里，没有被清掉。";
+const OPTIONAL_UNAVAILABLE = "这一项附加功能暂时不可用。已打开过的文库仍留在这台浏览器里，没有被清掉。";
+// 仓库里没有更早的文库键。若浏览器里还留着未加版本号的同形记录，并入现用键，且不覆盖已有条目。
+const LEGACY_LIBRARY_KEYS = ["shiwen.personal"];
+
+const OPTIONAL_MODULES = {
+  export: () => import("./export-doc.js"),
+  "local-ai": () => import("./local-ai.js"),
+  ocr: () => import("./ocr.js"),
+};
+
+export async function loadOptional(name) {
+  const hooks = globalThis.SHIWEN_OPTIONAL_LOADERS;
+  if (hooks && typeof hooks[name] === "function") return hooks[name]();
+  const load = OPTIONAL_MODULES[name];
+  if (!load) throw new Error(OPTIONAL_UNAVAILABLE);
+  return load();
+}
 
 const MAIN_FIELDS = [
   ["core", "核心观点", 5],
@@ -67,6 +73,86 @@ function forget(id) {
 
 function tokenFor(id) {
   return readStore().tokens[id] || "";
+}
+
+function stringRecord(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item === "string" && item) out[key] = item;
+  }
+  return out;
+}
+
+function legacyLibraryKeys(storage) {
+  const found = [];
+  for (const key of LEGACY_LIBRARY_KEYS) {
+    try {
+      if (storage.getItem(key)) found.push(key);
+    } catch {
+      /* 读不到旧键时跳过，不改现用记录。 */
+    }
+  }
+  if (typeof storage.length !== "number" || typeof storage.key !== "function") return found;
+  for (let index = 0; index < storage.length; index += 1) {
+    const key = storage.key(index);
+    if (!key || key === STORE_KEY || found.includes(key)) continue;
+    if (key.startsWith("shiwen.personal.")) found.push(key);
+  }
+  return found;
+}
+
+function migrateLegacyLibraries() {
+  try {
+    const current = readStore();
+    let changed = false;
+    for (const key of legacyLibraryKeys(localStorage)) {
+      let data;
+      try {
+        data = JSON.parse(localStorage.getItem(key) || "");
+      } catch {
+        continue;
+      }
+      const names = stringRecord(data && data.names);
+      const tokens = stringRecord(data && data.tokens);
+      for (const [id, name] of Object.entries(names)) {
+        if (!current.names[id]) {
+          current.names[id] = name;
+          changed = true;
+        }
+      }
+      for (const [id, token] of Object.entries(tokens)) {
+        if (!current.tokens[id]) {
+          current.tokens[id] = token;
+          changed = true;
+        }
+      }
+    }
+    if (changed) writeStore(current);
+  } catch {
+    /* 迁移失败时保留现有的 shiwen.personal.v1，不写成空记录。 */
+  }
+}
+
+function rememberedLibrarySection() {
+  const known = Object.entries(readStore().names);
+  if (!known.length) return null;
+  const list = el("ol");
+  for (const [id, title] of known) {
+    list.append(el("li", {}, [el("a", { href: `p.html?id=${encodeURIComponent(id)}`, text: title })]));
+  }
+  return el("section", { class: "issue", id: "remembered-libraries" }, [
+    el("h2", { text: "本浏览器中已打开过的文库" }),
+    list,
+  ]);
+}
+
+function appendRemembered(main) {
+  if (!main || typeof main.querySelector !== "function") return;
+  const existing = main.querySelector("#remembered-libraries");
+  if (existing) existing.remove();
+  const section = rememberedLibrarySection();
+  if (section) main.append(section);
 }
 
 function pageHref(id, entryId) {
@@ -176,8 +262,9 @@ async function renderHome(main) {
         class: "notice",
         text: "自留文库的保存服务尚未配置。请管理员按仓库说明接上免费的保存服务，并把地址写进网站配置。配置完成前，无法登录已有文库，也无法创建可分享的文库。",
       }),
-      homeHint(),
     );
+    appendRemembered(main);
+    main.append(homeHint());
     return;
   }
   // 先画出标题和等待说明，再等健康检查。检查在部分网络上会挂起，不能先清空正文再干等。
@@ -188,6 +275,7 @@ async function renderHome(main) {
     text: "正在连接保存服务…",
   });
   main.replaceChildren(homeIntro(), waiting);
+  appendRemembered(main);
   let online = true;
   try {
     await api.health();
@@ -197,6 +285,7 @@ async function renderHome(main) {
   waiting.remove();
   if (!online) {
     main.append(message(SAVE_SERVICE_UNREACHABLE));
+    appendRemembered(main);
     main.append(homeHint());
     return;
   }
@@ -320,14 +409,7 @@ async function renderHome(main) {
     createTab,
   ]);
   main.append(tabs, loginForm, form, homeHint());
-  const known = Object.entries(readStore().names);
-  if (known.length) {
-    const list = el("ol");
-    for (const [id, title] of known) {
-      list.append(el("li", {}, [el("a", { href: `p.html?id=${encodeURIComponent(id)}`, text: title })]));
-    }
-    main.append(el("section", { class: "issue" }, [el("h2", { text: "本浏览器中已打开过的文库" }), list]));
-  }
+  appendRemembered(main);
 }
 
 function ownerBar(page, token) {
@@ -391,13 +473,22 @@ function ownerBar(page, token) {
   return bar;
 }
 
-function exportBarFor(entries, baseName, idPrefix, hint) {
-  return createExportBar(document, {
-    idPrefix,
-    baseName,
-    hint,
-    getBlocks: () => blocksFromEntries(entries),
-  });
+async function exportBarFor(entries, baseName, idPrefix, hint) {
+  try {
+    const { blocksFromEntries, createExportBar } = await loadOptional("export");
+    return createExportBar(document, {
+      idPrefix,
+      baseName,
+      hint,
+      getBlocks: () => blocksFromEntries(entries),
+    });
+  } catch {
+    return el("p", {
+      class: "hint",
+      id: `${idPrefix}-unavailable`,
+      text: "导出暂时不可用。文库内容仍在，本浏览器里已打开过的文库也没有被清掉。",
+    });
+  }
 }
 
 function shareButton(id, entryId, { identify = true } = {}) {
@@ -567,7 +658,7 @@ function applyDraft(form, draft) {
   if (details && hasDeep) details.open = true;
 }
 
-function renderEditor(main, page, token, existing) {
+async function renderEditor(main, page, token, existing) {
   const status = el("div", { id: "form-error" });
   const preview = el("div", { id: "preview" });
   const form = editorForm(
@@ -670,6 +761,14 @@ function renderEditor(main, page, token, existing) {
 
   if (existing) return { showDraft };
 
+  let localAi = null;
+  try {
+    localAi = await loadOptional("local-ai");
+  } catch {
+    localAi = null;
+  }
+  const localMissing = "辅星暂时不可用。可以改用启明、北辰，或按小标题整理。已打开过的文库没有被清掉。";
+
   let article = null;
   const readSummary = el("p", { class: "hint", id: "read-summary" });
   const readyStatus = el("div", { id: "appreciate-status" });
@@ -683,7 +782,9 @@ function renderEditor(main, page, token, existing) {
     text: "北辰尚未配置。管理员尚未在保存服务中设置 webhook 与写回密钥，目前无法将赏析回传到网页。请先使用启明或辅星，或按小标题整理。",
   });
   grokButton.disabled = true;
-  const savedLocal = readLocalAiSettings(localStorage);
+  const savedLocal = localAi
+    ? localAi.readLocalAiSettings(localStorage)
+    : { baseUrl: "http://127.0.0.1:11434/v1", model: "", apiKey: "" };
   const localBase = el("input", {
     type: "url",
     id: "local-base",
@@ -714,11 +815,13 @@ function renderEditor(main, page, token, existing) {
   const localCopy = el("button", { class: "btn btn-quiet", type: "button", id: "local-copy", text: "复制提示词" });
   const localApply = el("button", { class: "btn btn-primary", type: "button", id: "local-apply", text: "填入回复" });
   function currentLocalSettings() {
-    return writeLocalAiSettings(localStorage, {
+    const settings = {
       baseUrl: localBase.value.trim(),
       model: localModel.value.trim(),
       apiKey: localKey.value,
-    });
+    };
+    if (!localAi) return settings;
+    return localAi.writeLocalAiSettings(localStorage, settings);
   }
   for (const input of [localBase, localModel, localKey]) input.addEventListener("change", currentLocalSettings);
   const ready = el("div", { id: "read-ready", hidden: true }, [
@@ -750,7 +853,11 @@ function renderEditor(main, page, token, existing) {
         class: "hint",
         text: "辅星用你自己电脑上的模型来写。地址和密钥只留在这台浏览器里，不发给保存服务，也不占用北辰。接口地址已经填好一个常用地址，模型名需要你自己填。连不上就用下面的复制提示词。",
       }),
-      el("p", { class: "hint", id: "local-device-hint", text: localDeviceHint(isHandheld()) }),
+      el("p", {
+        class: "hint",
+        id: "local-device-hint",
+        text: localAi ? localAi.localDeviceHint(localAi.isHandheld()) : localMissing,
+      }),
       field("接口地址", localBase),
       field("模型名称", localModel),
       field("密钥（可选）", localKey),
@@ -822,7 +929,7 @@ function renderEditor(main, page, token, existing) {
 
   function localContext() {
     return {
-      handheld: isHandheld(),
+      handheld: localAi ? localAi.isHandheld() : false,
       securePage: location.protocol === "https:",
     };
   }
@@ -852,13 +959,17 @@ function renderEditor(main, page, token, existing) {
       localStatus.append(message("这篇文章太短，无法生成赏析。请更换一篇完整文章，或改为按小标题整理。"));
       return;
     }
+    if (!localAi) {
+      localStatus.append(message(localMissing));
+      return;
+    }
     const settings = currentLocalSettings();
     setChoiceBusy(true);
     setBusy(localButton, true, "正在连接辅星…");
     try {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
-      const parsed = await callLocalModel(settings, article.text, titleHint, localContext());
-      showAppreciation(parsed.draft, localResultNote(parsed.via));
+      const parsed = await localAi.callLocalModel(settings, article.text, titleHint, localContext());
+      showAppreciation(parsed.draft, localAi.localResultNote(parsed.via));
     } catch (error) {
       localStatus.append(message(error.message || "辅星没有写完。仍可复制提示词，或按小标题整理。"));
       if (error.kind === "connect") localReply.focus();
@@ -871,9 +982,13 @@ function renderEditor(main, page, token, existing) {
   function applyLocalReply() {
     if (!article) return;
     localStatus.replaceChildren();
+    if (!localAi) {
+      localStatus.append(message(localMissing));
+      return;
+    }
     try {
-      const parsed = parseLocalReply(localReply.value);
-      showAppreciation(parsed.draft, localResultNote(parsed.via));
+      const parsed = localAi.parseLocalReply(localReply.value);
+      showAppreciation(parsed.draft, localAi.localResultNote(parsed.via));
     } catch (error) {
       localStatus.append(message(error.message || "这段回复还不能填入栏目。"));
     }
@@ -959,8 +1074,12 @@ async function runAuto() {
   localCopy.addEventListener("click", async () => {
     if (!article) return;
     currentLocalSettings();
+    if (!localAi) {
+      localStatus.replaceChildren(message(localMissing));
+      return;
+    }
     const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
-    const ok = await copyText(promptForCopy(article.text, titleHint));
+    const ok = await copyText(localAi.promptForCopy(article.text, titleHint));
     localCopy.textContent = ok ? "已复制" : "复制未成功，请再试一次";
   });
   localApply.addEventListener("click", applyLocalReply);
@@ -1067,10 +1186,17 @@ async function runAuto() {
     photoReview.hidden = true;
     if (!file) return;
     photoStatus.append(message("正在识别图片中的文字，请稍等。图片只在这台设备上处理。", "ok", false));
+    let ocr;
     try {
-      const result = await ocrRuntime.recognize(file);
-      const text = tidyOcrText(result?.text || "");
-      const assessed = assessRecognition(text, result?.confidence);
+      ocr = await loadOptional("ocr");
+    } catch {
+      photoStatus.replaceChildren(message("截图识别暂时不可用。请改为粘贴正文或上传文档。图片没有上传，已打开过的文库也没有被清掉。"));
+      return;
+    }
+    try {
+      const result = await ocr.ocrRuntime.recognize(file);
+      const text = ocr.tidyOcrText(result?.text || "");
+      const assessed = ocr.assessRecognition(text, result?.confidence);
       photoText.value = text;
       photoReview.hidden = false;
       photoStatus.replaceChildren(message(assessed.message, assessed.ok ? "ok" : "bad"));
@@ -1094,11 +1220,18 @@ async function runAuto() {
     photoDrop.classList.remove("over");
     takeImage(event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]);
   });
-  photoUse.addEventListener("click", () => {
+  photoUse.addEventListener("click", async () => {
     photoStatus.replaceChildren();
+    let ocr;
+    try {
+      ocr = await loadOptional("ocr");
+    } catch {
+      photoStatus.append(message("截图识别暂时不可用。请改为粘贴正文或上传文档。"));
+      return;
+    }
     let text = "";
     try {
-      text = assertReviewedText(photoText.value);
+      text = ocr.assertReviewedText(photoText.value);
     } catch (error) {
       photoStatus.append(message(error.message || "请先把识别结果改完整。"));
       return;
@@ -1173,12 +1306,22 @@ async function renderPage(main, id, mode) {
     result = await api.getPage(id, token);
   } catch (error) {
     document.title = "自留文库 · 时文细读站";
-    main.replaceChildren(
+    const keptName = readStore().names[id];
+    const nodes = [
       el("header", { class: "hero" }, [el("h1", { text: "页面无法打开" })]),
       message(error.message || "未找到该页面。"),
-      el("p", {}, [el("a", { href: "p.html", text: "返回自留文库" })]),
-      homeHint(),
-    );
+    ];
+    if (keptName) {
+      nodes.push(el("p", {
+        class: "hint",
+        id: "kept-library",
+        text: `「${keptName}」这次没有打开，但没有从本浏览器已打开过的文库里删掉。可以稍后再试，或从下面的列表重新打开。`,
+      }));
+    }
+    main.replaceChildren(...nodes);
+    appendRemembered(main);
+    main.append(el("p", {}, [el("a", { href: "p.html", text: "返回自留文库" })]));
+    main.append(homeHint());
     return;
   }
   const page = result.page;
@@ -1200,20 +1343,18 @@ async function renderPage(main, id, mode) {
     main.append(message("只有本页创建者可以添加或修改。"));
     main.append(entryList(page));
     if (page.entries.length) {
-      main.append(
-        exportBarFor(
-          page.entries,
-          `${page.name}-文库`,
-          "export-library",
-          "导出这本文库里已经保存的全部赏析。文件在你的设备上生成，不会上传到别处。",
-        ),
-      );
+      main.append(await exportBarFor(
+        page.entries,
+        `${page.name}-文库`,
+        "export-library",
+        "导出这本文库里已经保存的全部赏析。文件在你的设备上生成，不会上传到别处。",
+      ));
     }
     return;
   }
   if (mode.creating) {
     main.append(el("h2", { text: "添加一则赏析" }));
-    renderEditor(main, page, token, null);
+    await renderEditor(main, page, token, null);
     return;
   }
   if (mode.entryId) {
@@ -1225,18 +1366,16 @@ async function renderPage(main, id, mode) {
     }
     if (mode.editing) {
       main.append(el("h2", { text: "修改本则赏析" }));
-      renderEditor(main, page, token, entry);
+      await renderEditor(main, page, token, entry);
       return;
     }
     const view = el("div", { id: "entry-view" }, [renderEntry(entry)]);
-    main.append(
-      exportBarFor(
-        [entry],
-        entry.title || page.name,
-        "export-entry",
-        "导出这一则，文件会下载到你的设备上，不会上传到别处。",
-      ),
-    );
+    main.append(await exportBarFor(
+      [entry],
+      entry.title || page.name,
+      "export-entry",
+      "导出这一则，文件会下载到你的设备上，不会上传到别处。",
+    ));
     const backHref = `p.html?id=${encodeURIComponent(page.id)}`;
     const editHref = `${backHref}&e=${encodeURIComponent(entry.id)}&edit=1`;
     const deleteButtons = [];
@@ -1272,32 +1411,53 @@ async function renderPage(main, id, mode) {
   }
   main.append(entryList(page));
   if (page.entries.length) {
-    main.append(
-      exportBarFor(
-        page.entries,
-        `${page.name}-文库`,
-        "export-library",
-        "导出这本文库里已经保存的全部赏析。文件在你的设备上生成，不会上传到别处。",
-      ),
-    );
+    main.append(await exportBarFor(
+      page.entries,
+      `${page.name}-文库`,
+      "export-library",
+      "导出这本文库里已经保存的全部赏析。文件在你的设备上生成，不会上传到别处。",
+    ));
   }
   if (page.canEdit) main.append(deletePageBox(page, token));
 }
 
-export async function boot() {
-  const main = document.getElementById("main");
-  const params = new URLSearchParams(location.search);
-  const id = params.get("id") || "";
-  if (!id) {
-    await renderHome(main);
-    return;
+function showBootError(main) {
+  let box = main && main.parentNode ? main : document.getElementById("main");
+  if (!box && document.body) {
+    box = el("main", { id: "main", class: "wrap personal" });
+    document.body.prepend(box);
   }
-  main.replaceChildren(el("p", { text: "正在加载…" }));
-  await renderPage(main, id, {
-    entryId: params.get("e") || "",
-    editing: params.get("edit") === "1",
-    creating: params.get("new") === "1",
-  });
+  if (!box) return;
+  box.replaceChildren(
+    el("header", { class: "hero" }, [el("h1", { text: "自留文库" })]),
+    el("p", { class: "msg", role: "alert", "data-boot-error": "", text: BOOT_ERROR_TEXT }),
+  );
+  appendRemembered(box);
 }
 
-if (!globalThis.SHIWEN_NO_BOOT) boot();
+export async function boot() {
+  const main = document.getElementById("main");
+  try {
+    migrateLegacyLibraries();
+    const params = new URLSearchParams(location.search);
+    const id = params.get("id") || "";
+    if (!id) {
+      await renderHome(main);
+      return;
+    }
+    if (main) main.replaceChildren(el("p", { text: "正在加载…" }));
+    await renderPage(main, id, {
+      entryId: params.get("e") || "",
+      editing: params.get("edit") === "1",
+      creating: params.get("new") === "1",
+    });
+  } catch {
+    showBootError(main);
+  }
+}
+
+if (!globalThis.SHIWEN_NO_BOOT) {
+  boot().catch(() => {
+    showBootError(document.getElementById("main"));
+  });
+}

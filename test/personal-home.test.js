@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 import { parseHTML } from "linkedom";
 import { HEALTH_TIMEOUT_MS, SAVE_SERVICE_UNREACHABLE } from "../js/api.js";
@@ -85,12 +86,31 @@ function mainText() {
   return document.getElementById("main").textContent;
 }
 
+const LIBRARY_ID = "11111111-1111-4111-8111-111111111111";
+const LIBRARY_NAME = "小满的时文笔记";
+const STORE_KEY = "shiwen.personal.v1";
+
+function libraryRecord(names = { [LIBRARY_ID]: LIBRARY_NAME }, tokens = { [LIBRARY_ID]: "kept-secret" }) {
+  return JSON.stringify({ tokens, names });
+}
+
+function seedLibrary() {
+  const raw = libraryRecord();
+  localStorage.setItem(STORE_KEY, raw);
+  return raw;
+}
+
+function rememberedLink() {
+  return document.querySelector("#remembered-libraries a");
+}
+
 let boot;
+let loadOptional;
 
 test.before(async () => {
   installDom();
   globalThis.SHIWEN_NO_BOOT = true;
-  ({ boot } = await import("../js/personal.js"));
+  ({ boot, loadOptional } = await import("../js/personal.js"));
 });
 
 test.after(() => {
@@ -100,6 +120,7 @@ test.after(() => {
     // Timers are only mocked in the timeout case.
   }
   delete globalThis.SHIWEN_NO_BOOT;
+  delete globalThis.SHIWEN_OPTIONAL_LOADERS;
   restoreDom();
 });
 
@@ -226,4 +247,188 @@ test("login shows the same unreachable message when the save service cannot be r
   assert.equal(text.includes("等待管理员完成配置"), false);
   assert.equal(document.querySelector("#login-page").disabled, false);
   assert.equal(document.querySelector("#login-page").textContent, "登录");
+});
+
+test("remembered libraries stay visible when the API base is missing", async () => {
+  installDom();
+  const raw = seedLibrary();
+  window.SHIWEN_API_BASE = "";
+  globalThis.fetch = () => Promise.reject(new Error("should not fetch"));
+  await boot();
+  const text = mainText();
+  assert.equal(text.includes(UNCONFIGURED), true);
+  assert.ok(text.indexOf(UNCONFIGURED) < text.indexOf("本浏览器中已打开过的文库"));
+  assert.equal(rememberedLink().textContent, LIBRARY_NAME);
+  assert.equal(rememberedLink().getAttribute("href"), `p.html?id=${encodeURIComponent(LIBRARY_ID)}`);
+  assert.equal(localStorage.getItem(STORE_KEY), raw);
+  assert.equal(document.querySelector("#login-form"), null);
+});
+
+test("remembered libraries stay visible when health fails and while it is still waiting", async () => {
+  installDom();
+  const raw = seedLibrary();
+  let rejectFetch;
+  globalThis.fetch = () =>
+    new Promise((_resolve, reject) => {
+      rejectFetch = reject;
+    });
+  const pending = boot();
+  const waiting = mainText();
+  assert.equal(waiting.includes("正在连接保存服务"), true);
+  assert.ok(waiting.indexOf("正在连接保存服务") < waiting.indexOf("本浏览器中已打开过的文库"));
+  assert.equal(rememberedLink().textContent, LIBRARY_NAME);
+  assert.equal(localStorage.getItem(STORE_KEY), raw);
+  rejectFetch(new TypeError("Failed to fetch"));
+  await pending;
+  const text = mainText();
+  assert.equal(text.includes(SAVE_SERVICE_UNREACHABLE), true);
+  assert.ok(text.indexOf(SAVE_SERVICE_UNREACHABLE) < text.indexOf("本浏览器中已打开过的文库"));
+  assert.equal(rememberedLink().getAttribute("href"), `p.html?id=${encodeURIComponent(LIBRARY_ID)}`);
+  assert.equal(rememberedLink().textContent, LIBRARY_NAME);
+  assert.equal(localStorage.getItem(STORE_KEY), raw);
+  assert.equal(document.querySelector("#login-form"), null);
+});
+
+test("a healthy home still lists remembered libraries and does not rewrite the store", async () => {
+  installDom();
+  const raw = seedLibrary();
+  globalThis.fetch = () => jsonResponse({ ok: true, grok: false });
+  await boot();
+  assert.ok(document.querySelector("#login-form"));
+  assert.equal(rememberedLink().textContent, LIBRARY_NAME);
+  assert.equal(localStorage.getItem(STORE_KEY), raw);
+});
+
+test("a missing or unreachable remembered library stays in the list", async () => {
+  installDom();
+  const raw = seedLibrary();
+  location.search = `?id=${LIBRARY_ID}`;
+  location.href = `${origin}?id=${LIBRARY_ID}`;
+  globalThis.fetch = () =>
+    jsonResponse({ ok: false, error: "未找到该页面。" }, 404);
+  await boot();
+  let text = mainText();
+  assert.equal(text.includes("未找到该页面"), true);
+  assert.equal(text.includes("没有从本浏览器已打开过的文库里删掉"), true);
+  assert.equal(rememberedLink().textContent, LIBRARY_NAME);
+  assert.equal(rememberedLink().getAttribute("href"), `p.html?id=${encodeURIComponent(LIBRARY_ID)}`);
+  assert.equal(localStorage.getItem(STORE_KEY), raw);
+
+  globalThis.fetch = () => Promise.reject(new TypeError("Failed to fetch"));
+  await boot();
+  text = mainText();
+  assert.equal(text.includes(SAVE_SERVICE_UNREACHABLE), true);
+  assert.equal(text.includes("没有从本浏览器已打开过的文库里删掉"), true);
+  assert.equal(rememberedLink().textContent, LIBRARY_NAME);
+  assert.equal(localStorage.getItem(STORE_KEY), raw);
+});
+
+test("older library keys are merged into shiwen.personal.v1 without dropping current entries", async () => {
+  installDom();
+  const map = new Map();
+  const storage = {
+    getItem(key) {
+      return map.has(key) ? map.get(key) : null;
+    },
+    setItem(key, value) {
+      map.set(key, String(value));
+    },
+    removeItem(key) {
+      map.delete(key);
+    },
+    get length() {
+      return map.size;
+    },
+    key(index) {
+      return [...map.keys()][index] ?? null;
+    },
+  };
+  globalThis.localStorage = storage;
+  storage.setItem("shiwen.personal", JSON.stringify({
+    tokens: { legacy: "legacy-token", [LIBRARY_ID]: "should-not-win" },
+    names: { legacy: "旧文库", [LIBRARY_ID]: "旧名称不应覆盖" },
+  }));
+  storage.setItem("shiwen.personal.v0", JSON.stringify({
+    tokens: { older: "older-token" },
+    names: { older: "更早的文库" },
+  }));
+  const current = libraryRecord();
+  storage.setItem(STORE_KEY, current);
+  storage.setItem("shiwen.theme", "dark");
+  storage.setItem("shiwen.localAi.v1", "{\"model\":\"qwen2.5:7b\"}");
+  window.SHIWEN_API_BASE = "";
+  await boot();
+  const data = JSON.parse(storage.getItem(STORE_KEY));
+  assert.equal(data.names[LIBRARY_ID], LIBRARY_NAME);
+  assert.equal(data.tokens[LIBRARY_ID], "kept-secret");
+  assert.equal(data.names.legacy, "旧文库");
+  assert.equal(data.tokens.legacy, "legacy-token");
+  assert.equal(data.names.older, "更早的文库");
+  assert.equal(data.tokens.older, "older-token");
+  assert.equal(storage.getItem("shiwen.personal").includes("旧文库"), true);
+  assert.equal(storage.getItem("shiwen.personal.v0").includes("更早的文库"), true);
+  assert.equal(storage.getItem("shiwen.theme"), "dark");
+  assert.equal(storage.getItem("shiwen.localAi.v1"), "{\"model\":\"qwen2.5:7b\"}");
+  const names = [...document.querySelectorAll("#remembered-libraries a")].map((node) => node.textContent);
+  assert.ok(names.includes(LIBRARY_NAME));
+  assert.ok(names.includes("旧文库"));
+  assert.ok(names.includes("更早的文库"));
+});
+
+test("a failure in an optional module does not block home or erase history", async () => {
+  installDom();
+  const raw = seedLibrary();
+  globalThis.SHIWEN_OPTIONAL_LOADERS = {
+    export: () => Promise.reject(new Error("export failed")),
+    "local-ai": () => Promise.reject(new Error("local-ai failed")),
+    ocr: () => Promise.reject(new Error("ocr failed")),
+  };
+  globalThis.fetch = () => jsonResponse({ ok: true, grok: false });
+  await boot();
+  assert.ok(document.querySelector("#login-form"));
+  assert.ok(document.querySelector("#create-form"));
+  assert.equal(rememberedLink().textContent, LIBRARY_NAME);
+  assert.equal(mainText().includes("正在加载"), false);
+  assert.equal(mainText().includes("没有完成加载"), false);
+  assert.equal(localStorage.getItem(STORE_KEY), raw);
+  await assert.rejects(() => loadOptional("export"), /export failed/);
+  await assert.rejects(() => loadOptional("local-ai"), /local-ai failed/);
+  await assert.rejects(() => loadOptional("ocr"), /ocr failed/);
+  assert.equal(localStorage.getItem(STORE_KEY), raw);
+});
+
+test("boot shows a Chinese error instead of staying on 正在加载", async () => {
+  installDom();
+  const raw = seedLibrary();
+  const main = document.getElementById("main");
+  main.remove();
+  try {
+    await boot();
+    const text = document.body.textContent;
+    assert.equal(text.includes("没有完成加载"), true);
+    assert.equal(text.includes("没有被清掉"), true);
+    assert.equal(text.includes("正在加载"), false);
+    assert.equal(text.includes(LIBRARY_NAME), true);
+    assert.equal(localStorage.getItem(STORE_KEY), raw);
+  } finally {
+    const created = document.getElementById("main");
+    if (created && created !== main) created.remove();
+    if (!main.parentNode) document.body.append(main);
+  }
+});
+
+test("the home module does not statically import export, local AI, or OCR", () => {
+  const source = readFileSync(new URL("../js/personal.js", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../p.html", import.meta.url), "utf8");
+  assert.equal(source.includes('from "./export-doc.js"'), false);
+  assert.equal(source.includes('from "./local-ai.js"'), false);
+  assert.equal(source.includes('from "./ocr.js"'), false);
+  assert.match(source, /import\("\.\/export-doc\.js"\)/);
+  assert.match(source, /import\("\.\/local-ai\.js"\)/);
+  assert.match(source, /import\("\.\/ocr\.js"\)/);
+  assert.equal(source.includes("localStorage.clear"), false);
+  assert.equal((source.match(/^\s+forget\(/gm) || []).length, 1);
+  assert.match(page, /import\("\.\/js\/personal\.js"\)\.catch/);
+  assert.match(page, /没有完成加载/);
+  assert.equal(page.includes('<script type="module" src="js/personal.js">'), false);
 });
