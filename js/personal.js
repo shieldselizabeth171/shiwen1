@@ -1,7 +1,19 @@
 import { api, apiBase, ApiError, SAVE_SERVICE_UNREACHABLE } from "./api.js";
 import { el } from "./dom.js";
+import { blocksFromEntries, createExportBar } from "./export-doc.js";
 import { preparedFetched, preparedUpload } from "./files.js";
 import { applyAppreciation, emptyDraft, headingArrangement, textToDraft } from "./fields.js";
+import {
+  callLocalModel,
+  isHandheld,
+  localDeviceHint,
+  localResultNote,
+  parseLocalReply,
+  promptForCopy,
+  readLocalAiSettings,
+  writeLocalAiSettings,
+} from "./local-ai.js";
+import { assertReviewedText, assessRecognition, ocrRuntime, tidyOcrText } from "./ocr.js";
 import { renderEntry } from "./render.js";
 import { cleanName, PublicError, validateEntry } from "../worker/src/validate.js";
 
@@ -162,7 +174,7 @@ async function renderHome(main) {
       el("header", { class: "hero" }, [el("h1", { text: "自留文库" })]),
       el("div", {
         class: "notice",
-        text: "自留文库的保存服务尚未配置。请管理员按仓库说明部署免费的 Cloudflare Worker，并将地址写入 js/config.js。配置完成前，无法登录已有文库，也无法创建可分享的文库。",
+        text: "自留文库的保存服务尚未配置。请管理员按仓库说明接上免费的保存服务，并把地址写进网站配置。配置完成前，无法登录已有文库，也无法创建可分享的文库。",
       }),
       homeHint(),
     );
@@ -377,6 +389,15 @@ function ownerBar(page, token) {
     bar.append(details);
   }
   return bar;
+}
+
+function exportBarFor(entries, baseName, idPrefix, hint) {
+  return createExportBar(document, {
+    idPrefix,
+    baseName,
+    hint,
+    getBlocks: () => blocksFromEntries(entries),
+  });
 }
 
 function shareButton(id, entryId, { identify = true } = {}) {
@@ -654,13 +675,52 @@ function renderEditor(main, page, token, existing) {
   const readyStatus = el("div", { id: "appreciate-status" });
   const autoButton = el("button", { class: "btn btn-primary", type: "button", id: "auto-appreciate", text: "启明" });
   const grokButton = el("button", { class: "btn btn-primary", type: "button", id: "grok-appreciate", text: "北辰" });
+  const localButton = el("button", { class: "btn btn-primary", type: "button", id: "local-appreciate", text: "辅星" });
   const manualButton = el("button", { class: "btn btn-quiet", type: "button", id: "arrange-manual", text: "按小标题整理" });
   const grokHint = el("p", {
     class: "hint",
     id: "grok-hint",
-    text: "北辰尚未配置。管理员尚未在保存服务中设置 webhook 与写回密钥，目前无法将赏析回传到网页。请先使用启明，或按小标题整理。",
+    text: "北辰尚未配置。管理员尚未在保存服务中设置 webhook 与写回密钥，目前无法将赏析回传到网页。请先使用启明或辅星，或按小标题整理。",
   });
   grokButton.disabled = true;
+  const savedLocal = readLocalAiSettings(localStorage);
+  const localBase = el("input", {
+    type: "url",
+    id: "local-base",
+    name: "shiwen-local-base",
+    value: savedLocal.baseUrl,
+    autocomplete: "off",
+  });
+  const localModel = el("input", {
+    type: "text",
+    id: "local-model",
+    name: "shiwen-local-model",
+    value: savedLocal.model,
+    placeholder: "例如 qwen2.5:7b",
+    autocomplete: "off",
+  });
+  const localKey = el("input", {
+    type: "password",
+    id: "local-key",
+    name: "shiwen-local-key",
+    value: savedLocal.apiKey,
+    placeholder: "没有密钥就留空",
+    autocomplete: "off",
+  });
+  const localStatus = el("div", { id: "local-status" });
+  const localReply = area("localReply", "", 8);
+  localReply.id = "local-reply";
+  localReply.placeholder = "把模型的完整回复贴在这里。可以是 JSON，也可以按「核心观点」「叙述要点」这样的小标题分段。";
+  const localCopy = el("button", { class: "btn btn-quiet", type: "button", id: "local-copy", text: "复制提示词" });
+  const localApply = el("button", { class: "btn btn-primary", type: "button", id: "local-apply", text: "填入回复" });
+  function currentLocalSettings() {
+    return writeLocalAiSettings(localStorage, {
+      baseUrl: localBase.value.trim(),
+      model: localModel.value.trim(),
+      apiKey: localKey.value,
+    });
+  }
+  for (const input of [localBase, localModel, localKey]) input.addEventListener("change", currentLocalSettings);
   const ready = el("div", { id: "read-ready", hidden: true }, [
     el("h3", { text: "文章已读取" }),
     readSummary,
@@ -676,6 +736,36 @@ function renderEditor(main, page, token, existing) {
         grokButton,
         grokHint,
       ]),
+      el("div", { class: "ai-choice" }, [
+        localButton,
+        el("p", {
+          class: "hint",
+          id: "local-choice-hint",
+          text: "用你自己的 AI 写赏析。",
+        }),
+      ]),
+    ]),
+    el("div", { id: "local-settings", hidden: true }, [
+      el("p", {
+        class: "hint",
+        text: "辅星用你自己电脑上的模型来写。地址和密钥只留在这台浏览器里，不发给保存服务，也不占用北辰。接口地址已经填好一个常用地址，模型名需要你自己填。连不上就用下面的复制提示词。",
+      }),
+      el("p", { class: "hint", id: "local-device-hint", text: localDeviceHint(isHandheld()) }),
+      field("接口地址", localBase),
+      field("模型名称", localModel),
+      field("密钥（可选）", localKey),
+      el("p", { class: "hint local-fallback-title", text: "如果连不上" }),
+      el("p", {
+        class: "hint",
+        text: "复制提示词到本机模型里，生成后把完整回复贴回来。这样不需要网页直接连上辅星。",
+      }),
+      el("div", { class: "actions" }, [localCopy, localApply]),
+      localReply,
+      localStatus,
+      el("p", {
+        class: "tech-note",
+        text: "常用地址是 http://127.0.0.1:11434/v1（Ollama）或 http://127.0.0.1:1234/v1（LM Studio），可以改成你自己的。本站是 https 时，浏览器可能拦住以 http 开头的本机地址，或要求本机允许跨域和专用网络。手机和平板通常连不到电脑。端口和模型名要和本机一致。",
+      }),
     ]),
     el("div", { class: "actions" }, [manualButton]),
     readyStatus,
@@ -709,7 +799,7 @@ function renderEditor(main, page, token, existing) {
     readSummary.textContent = `已读取约 ${count} 字。${title}请选择下方一种整理方式。`;
     ready.hidden = false;
     readyStatus.replaceChildren();
-    ready.scrollIntoView({ block: "nearest" });
+    scrollBelowNav(ready);
     return false;
   }
 
@@ -723,10 +813,71 @@ function renderEditor(main, page, token, existing) {
   }
 
   function setChoiceBusy(busy) {
-  autoButton.disabled = busy;
-  manualButton.disabled = busy;
-  if (grokHint.textContent === grokConnectedHint) grokButton.disabled = busy;
-}
+    autoButton.disabled = busy;
+    manualButton.disabled = busy;
+    localButton.disabled = busy;
+    localApply.disabled = busy;
+    if (grokHint.textContent === grokConnectedHint) grokButton.disabled = busy;
+  }
+
+  function localContext() {
+    return {
+      handheld: isHandheld(),
+      securePage: location.protocol === "https:",
+    };
+  }
+
+  function localSettingsPanel() {
+    return document.querySelector("#local-settings");
+  }
+
+  function showLocalSettings() {
+    const panel = localSettingsPanel();
+    if (!panel) return;
+    panel.hidden = false;
+    scrollBelowNav(panel);
+  }
+
+  function hideLocalSettings() {
+    const panel = localSettingsPanel();
+    if (panel) panel.hidden = true;
+  }
+
+  async function runLocal() {
+    if (!article) return;
+    showLocalSettings();
+    localStatus.replaceChildren();
+    readyStatus.replaceChildren();
+    if ([...article.text].length < 80) {
+      localStatus.append(message("这篇文章太短，无法生成赏析。请更换一篇完整文章，或改为按小标题整理。"));
+      return;
+    }
+    const settings = currentLocalSettings();
+    setChoiceBusy(true);
+    setBusy(localButton, true, "正在连接辅星…");
+    try {
+      const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
+      const parsed = await callLocalModel(settings, article.text, titleHint, localContext());
+      showAppreciation(parsed.draft, localResultNote(parsed.via));
+    } catch (error) {
+      localStatus.append(message(error.message || "辅星没有写完。仍可复制提示词，或按小标题整理。"));
+      if (error.kind === "connect") localReply.focus();
+    } finally {
+      setBusy(localButton, false, "辅星");
+      setChoiceBusy(false);
+    }
+  }
+
+  function applyLocalReply() {
+    if (!article) return;
+    localStatus.replaceChildren();
+    try {
+      const parsed = parseLocalReply(localReply.value);
+      showAppreciation(parsed.draft, localResultNote(parsed.via));
+    } catch (error) {
+      localStatus.append(message(error.message || "这段回复还不能填入栏目。"));
+    }
+  }
 
 function showAppreciation(draft, note) {
   const base = emptyDraft(article.extras);
@@ -737,6 +888,7 @@ function showAppreciation(draft, note) {
 
 async function runAuto() {
     if (!article) return;
+    hideLocalSettings();
     readyStatus.replaceChildren();
     if ([...article.text].length < 80) {
       readyStatus.append(message("这篇文章太短，无法生成赏析。请更换一篇完整文章，或改为按小标题整理。"));
@@ -772,6 +924,7 @@ async function runAuto() {
 
   async function runGrok() {
     if (!article) return;
+    hideLocalSettings();
     readyStatus.replaceChildren();
     if ([...article.text].length < 80) {
       readyStatus.append(message("这篇文章太短，无法生成赏析。请更换一篇完整文章，或改为按小标题整理。"));
@@ -800,6 +953,17 @@ async function runAuto() {
   grokButton.addEventListener("click", () => {
     runGrok();
   });
+  localButton.addEventListener("click", () => {
+    runLocal();
+  });
+  localCopy.addEventListener("click", async () => {
+    if (!article) return;
+    currentLocalSettings();
+    const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
+    const ok = await copyText(promptForCopy(article.text, titleHint));
+    localCopy.textContent = ok ? "已复制" : "复制未成功，请再试一次";
+  });
+  localApply.addEventListener("click", applyLocalReply);
   manualButton.addEventListener("click", runManual);
 
   const fileStatus = el("div");
@@ -874,6 +1038,74 @@ async function runAuto() {
     stage(raw, { badge: "own", note: "直接撰写的文字。" });
   });
 
+  const photoStatus = el("div", { id: "photo-status" });
+  const photoInput = el("input", {
+    type: "file",
+    class: "file-native",
+    id: "photo-input",
+    accept: "image/png,image/jpeg,image/webp,image/heic,image/heif,.png,.jpg,.jpeg,.webp,.heic,.heif",
+  });
+  const photoPick = el("button", { type: "button", class: "btn btn-primary photo-pick", id: "photo-pick", text: "选择图片" });
+  const photoName = el("p", { class: "hint", id: "photo-file-name", text: "还没有选择图片。" });
+  photoPick.addEventListener("click", () => photoInput.click());
+  const photoDrop = el("div", { class: "drop", id: "photo-drop" }, [
+    el("p", { text: "选择截图或照片。支持 PNG、JPG、JPEG、WEBP，以及浏览器能打开的 HEIC。" }),
+    photoPick,
+    photoName,
+    photoInput,
+  ]);
+  const photoText = area("photoText", "", 12);
+  photoText.id = "photo-text";
+  const photoUse = el("button", { class: "btn btn-primary", type: "button", id: "photo-use", text: "使用这段文字" });
+  const photoReview = el("div", { id: "photo-review", hidden: true }, [
+    el("p", { class: "hint", text: "请先改掉认错的字，确认这是全文。确认前不会保存，也不会自动赏析。" }),
+    photoText,
+    el("div", { class: "actions" }, [photoUse]),
+  ]);
+  async function takeImage(file) {
+    photoStatus.replaceChildren();
+    photoReview.hidden = true;
+    if (!file) return;
+    photoStatus.append(message("正在识别图片中的文字，请稍等。图片只在这台设备上处理。", "ok", false));
+    try {
+      const result = await ocrRuntime.recognize(file);
+      const text = tidyOcrText(result?.text || "");
+      const assessed = assessRecognition(text, result?.confidence);
+      photoText.value = text;
+      photoReview.hidden = false;
+      photoStatus.replaceChildren(message(assessed.message, assessed.ok ? "ok" : "bad"));
+      photoText.focus();
+    } catch (error) {
+      photoStatus.replaceChildren(message(error.message || "这张图片没有识别成文字。"));
+    }
+  }
+  photoInput.addEventListener("change", () => {
+    const file = photoInput.files && photoInput.files[0];
+    photoName.textContent = file ? `已选择：${file.name}` : "还没有选择图片。";
+    takeImage(file);
+  });
+  photoDrop.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    photoDrop.classList.add("over");
+  });
+  photoDrop.addEventListener("dragleave", () => photoDrop.classList.remove("over"));
+  photoDrop.addEventListener("drop", (event) => {
+    event.preventDefault();
+    photoDrop.classList.remove("over");
+    takeImage(event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]);
+  });
+  photoUse.addEventListener("click", () => {
+    photoStatus.replaceChildren();
+    let text = "";
+    try {
+      text = assertReviewedText(photoText.value);
+    } catch (error) {
+      photoStatus.append(message(error.message || "请先把识别结果改完整。"));
+      return;
+    }
+    stage(text, { badge: "own", note: "由截图或照片识别，并经人工核对。" });
+  });
+
   const panels = {
     file: el("div", { role: "tabpanel", id: "panel-file" }, [drop, fileStatus]),
     url: el("div", { role: "tabpanel", id: "panel-url" }, [
@@ -883,16 +1115,26 @@ async function runAuto() {
       urlStatus,
     ]),
     paste: el("div", { role: "tabpanel", id: "panel-paste" }, [
-      el("p", { class: "hint", text: "请在此粘贴正文，或直接输入。点击「使用这段文字」后，若识别出至少两个赏析小标题，将直接填入对应栏目；否则再选择启明、北辰，或按小标题整理。" }),
+      el("p", { class: "hint", text: "请在此粘贴正文，或直接输入。点击「使用这段文字」后，若识别出至少两个赏析小标题，将直接填入对应栏目；否则再选择启明、辅星、北辰，或按小标题整理。" }),
       paste,
       el("div", { class: "actions" }, [usePaste]),
       pasteStatus,
+    ]),
+    photo: el("div", { role: "tabpanel", id: "panel-photo" }, [
+      el("p", {
+        class: "hint",
+        text: "用截图或照片读入文章。识别在这台浏览器里完成，不把图片发给保存服务，也不会自动调用北辰。请先核对文字，再保存，或另行选择启明、辅星、北辰。",
+      }),
+      photoDrop,
+      photoReview,
+      photoStatus,
     ]),
   };
   const tabs = el("div", { class: "method-tabs", role: "tablist" });
   const buttons = [
     ["file", "上传文档"],
     ["url", "网页链接"],
+    ["photo", "截图或照片"],
     ["paste", "粘贴正文"],
   ];
   function selectTab(name) {
@@ -912,10 +1154,11 @@ async function runAuto() {
   selectTab("paste");
   const methods = el("section", { class: "panel", id: "methods" }, [
     el("h2", { text: "导入文章" }),
-    el("p", { class: "hint", text: "三种方式任选其一。读入后若识别出至少两个赏析小标题，将直接填入对应栏目，供核对后保存；否则可选择启明、北辰，或按小标题整理。结果不会自动保存。" }),
+    el("p", { class: "hint", text: "四种方式任选其一。读入后若识别出至少两个赏析小标题，将直接填入对应栏目，供核对后保存；否则可选择启明、辅星、北辰，或按小标题整理。结果不会自动保存。" }),
     tabs,
     panels.file,
     panels.url,
+    panels.photo,
     panels.paste,
     ready,
   ]);
@@ -949,13 +1192,23 @@ async function renderPage(main, id, mode) {
   main.append(header);
   const reveal = keyReveal(page.id);
   if (reveal && page.canEdit) main.append(reveal);
-  main.append(homeHint());
   main.append(el("div", { class: "actions" }, [shareButton(page.id), ownerBar(page, token)]));
+  main.append(homeHint());
   if (page.tokenStatus === "bad") main.append(message("此设备上保存的编辑密码不正确。请在下方重新填写。"));
 
   if ((mode.creating || mode.editing) && !page.canEdit) {
     main.append(message("只有本页创建者可以添加或修改。"));
     main.append(entryList(page));
+    if (page.entries.length) {
+      main.append(
+        exportBarFor(
+          page.entries,
+          `${page.name}-文库`,
+          "export-library",
+          "导出这本文库里已经保存的全部赏析。文件在你的设备上生成，不会上传到别处。",
+        ),
+      );
+    }
     return;
   }
   if (mode.creating) {
@@ -976,6 +1229,14 @@ async function renderPage(main, id, mode) {
       return;
     }
     const view = el("div", { id: "entry-view" }, [renderEntry(entry)]);
+    main.append(
+      exportBarFor(
+        [entry],
+        entry.title || page.name,
+        "export-entry",
+        "导出这一则，文件会下载到你的设备上，不会上传到别处。",
+      ),
+    );
     const backHref = `p.html?id=${encodeURIComponent(page.id)}`;
     const editHref = `${backHref}&e=${encodeURIComponent(entry.id)}&edit=1`;
     const deleteButtons = [];
@@ -1010,6 +1271,16 @@ async function renderPage(main, id, mode) {
     return;
   }
   main.append(entryList(page));
+  if (page.entries.length) {
+    main.append(
+      exportBarFor(
+        page.entries,
+        `${page.name}-文库`,
+        "export-library",
+        "导出这本文库里已经保存的全部赏析。文件在你的设备上生成，不会上传到别处。",
+      ),
+    );
+  }
   if (page.canEdit) main.append(deletePageBox(page, token));
 }
 

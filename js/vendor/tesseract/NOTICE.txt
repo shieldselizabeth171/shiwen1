@@ -1,0 +1,3 @@
+Tesseract.js and tesseract.js-core are Apache-2.0 (see LICENSE.md).
+chi_sim.traineddata is the tessdata_fast simplified-Chinese model, also Apache-2.0.
+Recognition runs in the browser. These files are not an online OCR service.
