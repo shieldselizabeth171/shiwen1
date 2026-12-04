@@ -118,7 +118,7 @@ test("a catalog note keeps the page fields and a link back, without a full artic
 
 test("every public essay already exports, and transfer sits with those buttons", () => {
   const names = readdirSync(new URL("essays/", root)).filter((name) => name.endsWith(".html")).sort();
-  assert.equal(names.length, 22);
+  assert.equal(names.length, 26);
   const index = read("index.html");
   const css = read("css/style.css");
   assert.match(css, /\.export-actions \.btn \{[^}]*min-height:\s*44px/);

@@ -31,13 +31,17 @@ const essays = [
   "kazibozi.html",
   "zhongcan-shenyi.html",
   "fangbian-pibei.html",
+  "nada-jieguo-miman.html",
+  "zhuiqiu-guocheng.html",
+  "mubiao-qianlu.html",
+  "manping-dajieguo.html",
 ];
 
-test("the public catalog still lists only the original essays", () => {
+test("the public catalog lists the published essays", () => {
   const index = read("index.html");
   const found = [...index.matchAll(/essays\/([a-z0-9-]+\.html)/g)].map((match) => match[1]);
   assert.deepEqual(found, essays);
-  assert.match(index, /目前收录 22 则/);
+  assert.match(index, /目前收录 26 则/);
   assert.equal(/p\.html\?id=[0-9a-f]/i.test(index), false);
   assert.equal(index.includes("editToken"), false);
   for (const name of ["about.html", "essays/kewen.html", "hedu/20261202.html"]) {
