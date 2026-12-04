@@ -2,6 +2,7 @@ import { api, apiBase, ApiError, SAVE_SERVICE_UNREACHABLE } from "./api.js";
 import { el } from "./dom.js";
 import { preparedFetched, preparedUpload } from "./files.js";
 import { applyAppreciation, emptyDraft, headingArrangement, textToDraft } from "./fields.js";
+import { essayReturnPath, essayTransferTarget } from "./transfer.js";
 import { renderEntry } from "./render.js";
 import { cleanName, PublicError, validateEntry } from "../worker/src/validate.js";
 
@@ -138,8 +139,10 @@ function rememberedLibrarySection() {
   const known = Object.entries(readStore().names);
   if (!known.length) return null;
   const list = el("ol");
+  const safeReturn = essayReturnPath(new URLSearchParams(location.search).get("return"));
   for (const [id, title] of known) {
-    list.append(el("li", {}, [el("a", { href: `p.html?id=${encodeURIComponent(id)}`, text: title })]));
+    const href = `p.html?id=${encodeURIComponent(id)}${safeReturn ? `&return=${encodeURIComponent(safeReturn)}` : ""}`;
+    list.append(el("li", {}, [el("a", { href, text: title })]));
   }
   return el("section", { class: "issue", id: "remembered-libraries" }, [
     el("h2", { text: "本浏览器中已打开过的文库" }),
@@ -192,6 +195,23 @@ function homeHint() {
     el("a", { href: "index.html", text: "返回首页" }),
     "。",
   ]);
+}
+
+function transferReturnNotice(kind) {
+  const back = essayTransferTarget(location.search);
+  if (!back) return null;
+  const text = kind === "library"
+    ? "要完成转存，请回到刚才的公开赏析，确认后再保存。本页不会自动写入，也不会自动运行启明、辅星或北辰。"
+    : "登录或创建可以编辑的文库之后，会回到刚才的公开赏析。转存要你再确认一次，不会自动写入，也不会自动运行启明、辅星或北辰。";
+  return el("div", { class: "notice", id: "transfer-return" }, [
+    el("p", { text }),
+    el("p", {}, [el("a", { href: back, id: "transfer-return-link", text: "回到公开赏析" })]),
+  ]);
+}
+
+function afterLibraryAuth(id) {
+  const back = essayTransferTarget(location.search);
+  location.href = back || pageHref(id);
 }
 
 function field(label, control) {
@@ -256,13 +276,16 @@ function homeIntro() {
 async function renderHome(main) {
   document.title = "自留文库 · 时文细读站";
   if (!apiBase()) {
-    main.replaceChildren(
+    const unconfigured = [
       el("header", { class: "hero" }, [el("h1", { text: "自留文库" })]),
       el("div", {
         class: "notice",
         text: "自留文库的保存服务尚未配置。请管理员按仓库说明接上免费的保存服务，并把地址写进网站配置。配置完成前，无法登录已有文库，也无法创建可分享的文库。",
       }),
-    );
+    ];
+    const pending = transferReturnNotice("home");
+    if (pending) unconfigured.push(pending);
+    main.replaceChildren(...unconfigured);
     appendRemembered(main);
     main.append(homeHint());
     return;
@@ -285,6 +308,8 @@ async function renderHome(main) {
   waiting.remove();
   if (!online) {
     main.append(message(SAVE_SERVICE_UNREACHABLE));
+    const pending = transferReturnNotice("home");
+    if (pending) main.append(pending);
     appendRemembered(main);
     main.append(homeHint());
     return;
@@ -324,7 +349,7 @@ async function renderHome(main) {
     try {
       const loggedIn = await api.loginPage(pageName, pagePassword);
       remember(loggedIn.id, loggedIn.name, pagePassword);
-      location.href = pageHref(loggedIn.id);
+      afterLibraryAuth(loggedIn.id);
     } catch (error) {
       loginStatus.append(message(error.message || "文库名称或编辑密码不正确。"));
       reveal(loginStatus);
@@ -376,7 +401,7 @@ async function renderHome(main) {
     try {
       const created = await api.createPage(pageName, pagePassword);
       remember(created.id, created.name, pagePassword);
-      location.href = pageHref(created.id);
+      afterLibraryAuth(created.id);
     } catch (error) {
       createStatus.append(message(error.message || "创建未成功。"));
       reveal(createStatus);
@@ -408,6 +433,8 @@ async function renderHome(main) {
     loginTab,
     createTab,
   ]);
+  const pending = transferReturnNotice("home");
+  if (pending) main.append(pending);
   main.append(tabs, loginForm, form, homeHint());
   appendRemembered(main);
 }
@@ -1333,6 +1360,8 @@ async function renderPage(main, id, mode) {
     el("p", { class: "meta-line", text: "本页不在公开目录中。只有创建者可以修改。" }),
   ]);
   main.append(header);
+  const pendingTransfer = transferReturnNotice("library");
+  if (pendingTransfer) main.append(pendingTransfer);
   const reveal = keyReveal(page.id);
   if (reveal && page.canEdit) main.append(reveal);
   main.append(el("div", { class: "actions" }, [shareButton(page.id), ownerBar(page, token)]));

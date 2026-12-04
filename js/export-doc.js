@@ -570,7 +570,7 @@ export function mountEssayExport(doc = document) {
   const bar = createExportBar(doc, {
     idPrefix: "essay-export",
     baseName: title,
-    hint: "导出这一则到你的设备。只在本机生成，不上传到别处。",
+    hint: "导出这一则到你的设备，只在本机生成，不上传到别处。转存把本页已有的赏析放进你自己的文库。",
     getBlocks: () => blocksFromArticle(article),
   });
   const head = article.querySelector(".article-head") || article.querySelector("h1");
