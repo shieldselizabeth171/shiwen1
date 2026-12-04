@@ -88,6 +88,36 @@ function fillQuotes(parent, text) {
   }
 }
 
+function appendLinkedText(parent, text) {
+  const pattern = /https?:\/\/[^\s<>"']+/g;
+  let last = 0;
+  let match;
+  while ((match = pattern.exec(text))) {
+    if (match.index > last) parent.append(text.slice(last, match.index));
+    const raw = match[0];
+    const trimmed = raw.replace(/[)\]）】。，、；：！？,.]+$/u, "");
+    const href = safeUrl(trimmed);
+    if (href) parent.append(el("a", { href, rel: "noopener noreferrer", target: "_blank", text: trimmed }));
+    else parent.append(trimmed);
+    const trailing = raw.slice(trimmed.length);
+    if (trailing) parent.append(trailing);
+    last = match.index + raw.length;
+  }
+  if (last < text.length) parent.append(text.slice(last));
+}
+
+function appendNote(parent, note) {
+  const blocks = String(note || "")
+    .split(/\n{2,}/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (const block of blocks) {
+    const line = el("p");
+    appendLinkedText(line, block);
+    parent.append(line);
+  }
+}
+
 function sourceBox(entry) {
   const source = entry.source || {};
   const box = el("div", { class: "source-box" });
@@ -104,7 +134,7 @@ function sourceBox(entry) {
     line.append(el("a", { href, rel: "noopener noreferrer", target: "_blank", text: href }));
     box.append(line);
   }
-  if (source.note) box.append(el("p", { text: source.note }));
+  if (source.note) appendNote(box, source.note);
   if (entry.compiledAt) {
     const line = el("p");
     line.append(el("strong", { text: "整理：" }));
