@@ -100,6 +100,7 @@ test("a photo is reviewed before it can be saved, and 北辰 is not started", as
     assert.match(document.querySelector("#photo-status").textContent, /不能当成全文|信心较低|不像一篇/);
     assert.equal(document.querySelector("#composer").hidden, true);
     document.querySelector("#photo-use").click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(document.querySelector("#composer").hidden, true);
     assert.equal(calls.some((call) => call.includes("/v1/appreciate")), false);
     document.querySelector("#photo-text").value = `截图标题
@@ -112,6 +113,7 @@ test("a photo is reviewed before it can be saved, and 北辰 is not started", as
 2. 理解有自己的时刻表，不能提前折算。
 `;
     document.querySelector("#photo-use").click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(document.querySelector("#composer").hidden, false);
     assert.match(document.querySelector("[name=core]").value, /被撑开的是阅历/);
     assert.match(document.querySelector("[name=points]").value, /时刻表/);

@@ -29,6 +29,18 @@
 </footer>
 <script src="js/config.js"></script>
 <script type="module" src="js/site.js"></script>
-<script type="module" src="js/personal.js"></script>
+<script type="module">
+  import("./js/personal.js").catch(function () {
+    var main = document.getElementById("main");
+    if (!main) return;
+    var title = document.createElement("h1");
+    title.textContent = "自留文库";
+    var note = document.createElement("p");
+    note.setAttribute("role", "alert");
+    note.setAttribute("data-boot-error", "");
+    note.textContent = "自留文库这一页没有完成加载。请刷新后再试。已打开过的文库仍留在这台浏览器里，没有被清掉。";
+    main.replaceChildren(title, note);
+  });
+</script>
 </body>
 </html>
