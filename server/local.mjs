@@ -111,5 +111,5 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(port, host, () => {
-  console.log(`个人页面接口已在 http://${host}:${port}`);
+  console.log(`自留文库接口已在 http://${host}:${port}`);
 });

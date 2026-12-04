@@ -18,7 +18,7 @@ export const SAVE_SERVICE_UNREACHABLE =
 
 async function request(path, { method = "GET", token = "", json, raw = false, timeoutMs = 0 } = {}) {
   const base = apiBase();
-  if (!base) throw new ApiError("个人页面的保存服务尚未配置。", 0);
+  if (!base) throw new ApiError("自留文库的保存服务尚未配置。", 0);
   const headers = {};
   if (token) headers.Authorization = `Bearer ${encodeURIComponent(token)}`;
   let body;

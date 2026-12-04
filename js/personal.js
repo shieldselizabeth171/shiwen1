@@ -90,7 +90,7 @@ function message(text, kind = "bad", alert = true) {
 
 function homeHint() {
   return el("p", { class: "step-hint" }, [
-    "可点击左上角「长文赏析」，或右上角「目录」，",
+    "可点击左上角「时文细读站」，或右上角「目录」，",
     el("a", { href: "index.html", text: "返回首页" }),
     "。",
   ]);
@@ -147,7 +147,7 @@ function reveal(node) {
 
 function homeIntro() {
   return el("header", { class: "hero" }, [
-    el("h1", { text: "个人页面" }),
+    el("h1", { text: "自留文库" }),
     el("p", {
       class: "lead",
       text: "公开目录中的赏析不受影响。所写内容只出现在创建者的文库中。他人通过分享链接只能阅读，不能修改。换用其他浏览器时，可登录已有文库，也可另行创建一个。",
@@ -156,13 +156,13 @@ function homeIntro() {
 }
 
 async function renderHome(main) {
-  document.title = "个人页面 · 长文赏析";
+  document.title = "自留文库 · 时文细读站";
   if (!apiBase()) {
     main.replaceChildren(
-      el("header", { class: "hero" }, [el("h1", { text: "个人页面" })]),
+      el("header", { class: "hero" }, [el("h1", { text: "自留文库" })]),
       el("div", {
         class: "notice",
-        text: "个人页面的保存服务尚未配置。请管理员按仓库说明部署免费的 Cloudflare Worker，并将地址写入 js/config.js。配置完成前，无法登录已有文库，也无法创建可分享的文库。",
+        text: "自留文库的保存服务尚未配置。请管理员按仓库说明部署免费的 Cloudflare Worker，并将地址写入 js/config.js。配置完成前，无法登录已有文库，也无法创建可分享的文库。",
       }),
       homeHint(),
     );
@@ -379,13 +379,14 @@ function ownerBar(page, token) {
   return bar;
 }
 
-function shareButton(id, entryId) {
-  const button = el("button", {
+function shareButton(id, entryId, { identify = true } = {}) {
+  const attrs = {
     class: "btn btn-quiet",
     type: "button",
-    id: "share-link",
     text: entryId ? "复制本则链接" : "复制分享链接",
-  });
+  };
+  if (identify) attrs.id = "share-link";
+  const button = el("button", attrs);
   button.addEventListener("click", async () => {
     const ok = await copyText(pageHref(id, entryId));
     button.textContent = ok ? "已复制" : "复制未成功，请手动复制地址栏中的链接";
@@ -595,7 +596,7 @@ function renderEditor(main, page, token, existing) {
     for (const button of form.querySelectorAll(".entry-save")) setBusy(button, busy, label);
   }
   form.append(
-    el("p", { class: "hint", text: "请只保存您有权使用的文字。公开目录不转载原文；个人页面的内容由创建者自行负责。" }),
+    el("p", { class: "hint", text: "请只保存您有权使用的文字。公开目录不转载原文；自留文库的内容由创建者自行负责。" }),
     bottomActions.bar,
     status,
   );
@@ -928,18 +929,18 @@ async function renderPage(main, id, mode) {
   try {
     result = await api.getPage(id, token);
   } catch (error) {
-    document.title = "个人页面 · 长文赏析";
+    document.title = "自留文库 · 时文细读站";
     main.replaceChildren(
       el("header", { class: "hero" }, [el("h1", { text: "页面无法打开" })]),
       message(error.message || "未找到该页面。"),
-      el("p", {}, [el("a", { href: "p.html", text: "返回个人页面" })]),
+      el("p", {}, [el("a", { href: "p.html", text: "返回自留文库" })]),
       homeHint(),
     );
     return;
   }
   const page = result.page;
   if (token && page.canEdit) remember(page.id, page.name, token);
-  document.title = `${page.name} · 长文赏析`;
+  document.title = `${page.name} · 时文细读站`;
   main.replaceChildren();
   const header = el("header", { class: "hero" }, [
     el("h1", { text: page.name }),
@@ -975,38 +976,37 @@ async function renderPage(main, id, mode) {
       return;
     }
     const view = el("div", { id: "entry-view" }, [renderEntry(entry)]);
-    const actions = [
-      shareButton(page.id, entry.id),
-      el("a", { href: `p.html?id=${encodeURIComponent(page.id)}`, text: "返回本页" }),
-      el("a", { href: "index.html", text: "返回首页" }),
-    ];
-    if (page.canEdit) {
-      const deleteButtons = [];
-      function addDeleteButton() {
-        const button = el("button", { class: "btn btn-danger delete-entry", type: "button", text: "删除本则" });
-        button.addEventListener("click", removeEntry);
-        deleteButtons.push(button);
-        return button;
+    const backHref = `p.html?id=${encodeURIComponent(page.id)}`;
+    const editHref = `${backHref}&e=${encodeURIComponent(entry.id)}&edit=1`;
+    const deleteButtons = [];
+    async function removeEntry() {
+      if (!window.confirm("确定删除本则赏析？删除后无法恢复。")) return;
+      for (const button of deleteButtons) button.disabled = true;
+      try {
+        await api.deleteEntry(page.id, token, entry.id);
+        location.href = pageHref(page.id);
+      } catch (error) {
+        for (const button of deleteButtons) button.disabled = false;
+        main.append(message(error.message));
       }
-      async function removeEntry() {
-        if (!window.confirm("确定删除本则赏析？删除后无法恢复。")) return;
-        for (const button of deleteButtons) button.disabled = true;
-        try {
-          await api.deleteEntry(page.id, token, entry.id);
-          location.href = pageHref(page.id);
-        } catch (error) {
-          for (const button of deleteButtons) button.disabled = false;
-          main.append(message(error.message));
-        }
-      }
-      main.append(el("div", { class: "actions entry-delete-top" }, [addDeleteButton()]));
-      actions.push(el("a", { href: `p.html?id=${encodeURIComponent(page.id)}&e=${encodeURIComponent(entry.id)}&edit=1`, text: "修改" }));
-      const remove = addDeleteButton();
-      remove.id = "delete-entry";
-      actions.push(remove);
     }
-    main.append(view);
-    main.append(el("div", { class: "pager" }, actions));
+    function readingBar(place) {
+      const nodes = [
+        shareButton(page.id, entry.id, { identify: place === "bottom" }),
+        el("a", { href: backHref, text: "返回本页" }),
+        el("a", { href: "index.html", text: "返回首页" }),
+      ];
+      if (page.canEdit) {
+        nodes.push(el("a", { href: editHref, text: "修改" }));
+        const remove = el("button", { class: "btn btn-danger delete-entry", type: "button", text: "删除本则" });
+        remove.addEventListener("click", removeEntry);
+        if (place === "bottom") remove.id = "delete-entry";
+        deleteButtons.push(remove);
+        nodes.push(remove);
+      }
+      return el("div", { class: place === "top" ? "pager reading-actions-top" : "pager" }, nodes);
+    }
+    main.append(readingBar("top"), view, readingBar("bottom"));
     return;
   }
   main.append(entryList(page));
