@@ -701,6 +701,43 @@ footer.site-foot a { color: #3f4f48; }
   .personal .rename input { width: 100%; }
 }
 
+/* 平板与分屏才改这一行。440px 及更窄仍是手机上的逐行排列；
+   1280px 及以上的电脑窗口仍是原来的并排。 */
+@media (min-width: 450px) and (max-width: 1279px) {
+  .personal .actions:has(> .owner-bar > .rename) > .owner-bar {
+    display: contents;
+  }
+  .personal .actions:has(> .owner-bar > .rename) > .btn,
+  .personal .actions:has(> .owner-bar > .rename) > .owner-bar > .btn,
+  .personal .actions:has(> .owner-bar > .rename) .rename .btn {
+    flex: 0 0 auto;
+    min-height: 44px;
+  }
+  .personal .actions:has(> .owner-bar > .rename) > .owner-bar > .rename {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .personal .actions:has(> .owner-bar > .rename) .rename input {
+    min-width: 0;
+  }
+}
+
+/* 分屏窄到按钮里的字会折行时，整颗换到下一行，不把字挤进圆角里。 */
+@media (min-width: 450px) and (max-width: 560px) {
+  .personal .pager {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    column-gap: 0.75rem;
+    row-gap: 0.35rem;
+  }
+  .personal .pager > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .personal .pager .btn { min-height: 44px; }
+}
+
 /* 克制的指针反馈：只给页框可点控件加过渡。
    悬停位移放在 (hover: hover) and (pointer: fine) 里，避免触摸设备「粘住」悬停。
    只过渡颜色、背景、边框色和 transform，不用 transition: all。 */
