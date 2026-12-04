@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { parseHTML } from "linkedom";
+import { mountBackToTop } from "../js/to-top.js";
 import { applyTheme, mountThemeToggle, persistTheme, storedTheme, THEME_STORAGE_KEY } from "../js/theme.js";
 
 const root = new URL("../", import.meta.url);
@@ -93,4 +94,43 @@ test("every page boots the same theme script", () => {
     assert.match(html, new RegExp(`<script type="module" src="${prefix}js/site.js"><\\/script>`));
     assert.equal(html.includes("prefers-color-scheme"), false);
   }
+  const css = read("css/style.css");
+  const print = css.slice(css.lastIndexOf("@media print"));
+  assert.match(print, /\.to-top/);
+  assert.match(css, /\.library-intro a \{[^}]*nowrap/);
+});
+
+test("back to top stays hidden until the page is scrolled", () => {
+  const { document } = parseHTML("<!DOCTYPE html><html><body><main id=\"main\"></main></body></html>");
+  const scrolls = [];
+  let y = 0;
+  let reduce = false;
+  let onScroll = () => {};
+  const win = {
+    get scrollY() {
+      return y;
+    },
+    scrollTo(options) {
+      scrolls.push(options);
+    },
+    matchMedia: () => ({ matches: reduce }),
+    addEventListener(type, fn) {
+      if (type === "scroll") onScroll = fn;
+    },
+  };
+  const button = mountBackToTop(document, win);
+  assert.equal(button.hidden, true);
+  assert.equal(button.getAttribute("aria-label"), "回到顶部");
+  assert.equal(button.textContent, "回到顶部");
+  y = 400;
+  onScroll();
+  assert.equal(button.hidden, false);
+  button.click();
+  assert.deepEqual(scrolls[0], { top: 0, behavior: "smooth" });
+  reduce = true;
+  button.click();
+  assert.equal(scrolls[1].behavior, "auto");
+  y = 0;
+  onScroll();
+  assert.equal(button.hidden, true);
 });

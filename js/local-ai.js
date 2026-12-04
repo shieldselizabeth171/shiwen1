@@ -2,6 +2,7 @@ import { APPRECIATE_SYSTEM, parseModelResult } from "../worker/src/appreciate.js
 import { headingArrangement, textToDraft } from "./fields.js";
 
 export const LOCAL_AI_STORAGE_KEY = "shiwen.localAi.v1";
+export const DEFAULT_LOCAL_BASE = "http://127.0.0.1:11434/v1";
 
 const HEADING_FALLBACK = `请优先只输出一个 JSON 对象，键名为 title, core, points, quotes, writingTips, howToUse, split, paragraph, era, sentence, themes, question。
 如果做不到 JSON，就改用下面这些小标题，每个小标题单独占一行，内容写在下一行。不要另起栏目名。
@@ -21,8 +22,9 @@ const HEADING_FALLBACK = `请优先只输出一个 JSON 对象，键名为 title
 export function readLocalAiSettings(storage) {
   try {
     const data = JSON.parse(storage.getItem(LOCAL_AI_STORAGE_KEY) || "{}");
+    const baseUrl = typeof data.baseUrl === "string" ? data.baseUrl.trim() : "";
     return {
-      baseUrl: typeof data.baseUrl === "string" ? data.baseUrl : "",
+      baseUrl: baseUrl || DEFAULT_LOCAL_BASE,
       model: typeof data.model === "string" ? data.model : "",
       apiKey: typeof data.apiKey === "string" ? data.apiKey : "",
     };
@@ -88,24 +90,24 @@ export function isHandheld(nav = typeof navigator === "undefined" ? { userAgent:
 
 export function localDeviceHint(handheld) {
   if (handheld) {
-    return "手机和平板上通常连不到电脑里的辅星。请用下面的「复制提示词」，在电脑上生成后，把回复贴回来。";
+    return "手机和平板上通常连不到你电脑里的辅星。请用「复制提示词」，在电脑上生成后，把回复贴回来。";
   }
-  return "辅星若填的是 http://127.0.0.1，而本站是 https，浏览器可能会拦住直接连接。连不上时，用「复制提示词」，再把回复贴回来。";
+  return "如果连不上，用「复制提示词」，再把回复贴回来。";
 }
 
 export function localFailureMessage(error, { handheld = false, securePage = false, baseUrl = "" } = {}) {
   const aborted = Boolean(error && (error.name === "AbortError" || /aborted/i.test(String(error.message || ""))));
   const parts = [];
   if (handheld) {
-    parts.push("手机和平板上通常连不到电脑里的辅星，直接连接多半不会成功。");
+    parts.push("手机和平板上通常连不到你电脑里的辅星，直接连接多半不会成功。");
   } else if (aborted) {
     parts.push("等了两分钟，辅星还没有写完。");
   } else if (securePage && /^http:\/\//i.test(String(baseUrl || ""))) {
-    parts.push("本站是加密网页（https），辅星多半连的是 http://127.0.0.1 或 http://localhost。浏览器常常会拦住这种连接，或要求本机允许这个网站访问专用网络。");
+    parts.push("没有连上辅星。这个网页是加密的，本机地址如果以 http 开头，浏览器可能会拦住。可以改用复制提示词。");
   } else {
-    parts.push("没有连上辅星。请核对接口地址、端口和模型名，并确认本机服务已经打开，且允许这个网页跨域访问。");
+    parts.push("没有连上辅星。请核对地址和模型名，或改用复制提示词。");
   }
-  parts.push("可以改用手动：点「复制提示词」，在 Ollama、LM Studio 或你自己的模型里生成，再把完整回复贴到下面，点「填入回复」。");
+  parts.push("点「复制提示词」，在你自己的模型里生成，再把完整回复贴到下面，点「填入回复」。");
   parts.push("接口地址和密钥不会发给本站的保存服务。");
   return parts.join("");
 }

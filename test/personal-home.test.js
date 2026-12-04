@@ -5,7 +5,7 @@ import { HEALTH_TIMEOUT_MS, SAVE_SERVICE_UNREACHABLE } from "../js/api.js";
 
 const origin = "http://127.0.0.1:8091/p.html";
 const UNCONFIGURED =
-  "自留文库的保存服务尚未配置。请管理员按仓库说明部署免费的 Cloudflare Worker，并将地址写入 js/config.js。配置完成前，无法登录已有文库，也无法创建可分享的文库。";
+  "自留文库的保存服务尚未配置。请管理员按仓库说明接上免费的保存服务，并把地址写进网站配置。配置完成前，无法登录已有文库，也无法创建可分享的文库。";
 
 function memoryStorage() {
   const map = new Map();

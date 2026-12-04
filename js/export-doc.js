@@ -148,6 +148,8 @@ export function blocksFromArticle(article) {
   return blocks;
 }
 
+const NO_LINE_START = /[。，、；：？！…」』】》〉）]/;
+
 export function wrapText(text, maxWidth, measure) {
   const lines = [];
   for (const raw of String(text || "").split("\n")) {
@@ -159,11 +161,17 @@ export function wrapText(text, maxWidth, measure) {
     for (const ch of raw) {
       const next = current + ch;
       if (current && measure(next) > maxWidth) {
+        if (NO_LINE_START.test(ch)) {
+          current = next;
+          continue;
+        }
         lines.push(current);
         current = ch.trim() ? ch : "";
       } else current = next;
     }
-    lines.push(current);
+    if (lines.length && current && NO_LINE_START.test(current[0])) {
+      lines[lines.length - 1] += current;
+    } else lines.push(current);
   }
   return lines;
 }

@@ -36,6 +36,27 @@ export function assessRecognition(text, confidence) {
   };
 }
 
+export function tidyOcrText(text) {
+  const raw = String(text || "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(/"([^"\n]{1,120})"/g, "「$1」");
+  const lines = raw.split("\n").map((line) => line.replace(/[ \t]+/g, " ").trim());
+  const merged = [];
+  for (const line of lines) {
+    if (!line) {
+      if (merged.length && merged[merged.length - 1] !== "") merged.push("");
+      continue;
+    }
+    const prev = merged.length ? merged[merged.length - 1] : "";
+    const prevEnds = /[。！？…」』]$/.test(prev);
+    const heading = [...line].length <= 16 && !/[。！？]/.test(line);
+    if (prev && prev !== "" && !prevEnds && !heading && [...prev].length >= 18) merged[merged.length - 1] = prev + line;
+    else merged.push(line);
+  }
+  return merged.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export function assertReviewedText(text) {
   const raw = String(text || "").trim();
   const assessed = assessRecognition(raw, null);
@@ -117,7 +138,7 @@ export async function recognizeImage(file, deps = {}) {
   try {
     const result = await run(canvas);
     return {
-      text: String(result?.text || "").trim(),
+      text: tidyOcrText(result?.text || ""),
       confidence: typeof result?.confidence === "number" ? result.confidence : null,
     };
   } catch (error) {

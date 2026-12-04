@@ -56,6 +56,9 @@ test("PDF bytes carry a Chinese title and the page image", () => {
   assert.ok(pages.length >= 2);
   assert.ok(pages[0].every((line) => [...line.text].length <= 6));
   assert.equal(wrapText("甲乙丙", 20, (value) => [...value].length * 10).length, 2);
+  const punctuated = wrapText("甲乙。丙」", 20, (value) => [...value].length * 10);
+  assert.equal(punctuated.some((line) => /^[。，」]/.test(line)), false);
+  assert.match(punctuated.join(""), /甲乙。/);
 });
 
 test("a public essay can be exported from its article", () => {

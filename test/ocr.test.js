@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseHTML } from "linkedom";
-import { assertReviewedText, assessRecognition, imageKind, ocrRuntime } from "../js/ocr.js";
+import { assertReviewedText, assessRecognition, imageKind, ocrRuntime, tidyOcrText } from "../js/ocr.js";
 
 test("poor recognition is named and cannot be treated as the full article", () => {
   assert.equal(imageKind({ name: "a.PNG", type: "" }), "common");
@@ -11,6 +11,7 @@ test("poor recognition is named and cannot be treated as the full article", () =
   assert.equal(poor.ok, false);
   assert.match(poor.message, /不能当成全文|不像一篇完整文章|信心较低/);
   assert.throws(() => assertReviewedText("只有几个字"), /不能当成全文|不像一篇完整文章/);
+  assert.equal(tidyOcrText('他说"账要算完"。\n\n下一句另起一段。'), "他说「账要算完」。\n\n下一句另起一段。");
   const ok = assessRecognition("账要算完，手艺要守住。把日子过成可以回看的句子，批评要换成做法，结尾停在手上，不能把残句当成全文。", 80);
   assert.equal(ok.ok, true);
   assert.match(ok.message, /不会自动调用北辰/);
@@ -83,6 +84,8 @@ test("a photo is reviewed before it can be saved, and 北辰 is not started", as
   try {
     const { boot } = await import("../js/personal.js");
     await boot();
+    assert.equal(document.querySelector("#photo-pick").textContent, "选择图片");
+    assert.equal(document.querySelector("#photo-input").classList.contains("file-native"), true);
     document.querySelector("#tab-photo").click();
     assert.equal(document.querySelector("#panel-photo").hidden, false);
     assert.equal(document.querySelector("#photo-review").hidden, true);
