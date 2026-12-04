@@ -195,6 +195,12 @@ header.hero h1 {
 }
 .step-hint a { font-weight: 700; color: var(--accent); }
 .step-hint a:visited { color: var(--accent); }
+.library-intro {
+  max-width: 40em;
+  margin: 0.2rem 0 0.4rem;
+}
+.library-intro h2 { margin-top: 0.35rem; }
+.library-intro a { font-weight: 700; }
 
 h2 {
   margin: 2rem 0 0.7rem;
