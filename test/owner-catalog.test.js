@@ -192,9 +192,9 @@ test("catalog files add one essay without a 同题共读 page", () => {
   assert.equal(previousCatalogItem(index, item.href).href, "essays/fangbian-pibei.html");
 });
 
-test("the placeholder is empty and public pages do not advertise the owner tool", () => {
+test("the owner library id is filled in and public pages do not advertise the tool", () => {
   const config = read("js/config.js");
-  assert.match(config, /window\.SHIWEN_OWNER_LIBRARY_ID = "";/);
+  assert.match(config, /window\.SHIWEN_OWNER_LIBRARY_ID = "76ede3ef-8115-45a5-aaf7-6a41bd3a18e6";/);
   assert.match(config, /window\.SHIWEN_API_BASE = "https:\/\/shiwen-pages\.shiwen-pages\.workers\.dev";/);
   assert.doesNotMatch(config, /api[_-]?key|secret|BEGIN |sk-|service_role|editToken|ghp_|github_pat_/i);
   assert.doesNotMatch(read("js/owner-catalog.js"), /api[_-]?key|secret|BEGIN |sk-|service_role|editToken|ghp_|github_pat_/i);
