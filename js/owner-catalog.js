@@ -16,7 +16,7 @@ export const BEICHEN_WAIT_CAP_MS = 8 * 60 * 1000;
 export const BEICHEN_LONG_WAIT_CAP_MS = 10 * 60 * 1000;
 // 四千字大约是两篇以上拼在一起。约六千八百字的合集算长文；单篇时评通常更短，不提示。
 export const BEICHEN_LONG_TEXT_CHARS = 4000;
-export const QIMING_USUAL = "通常比北辰快，大约一两分钟内。";
+export const QIMING_USUAL = "通常大约一两分钟内。";
 export const FUXING_USUAL = "用时取决于你自己的模型和电脑，没有固定时长。";
 export const QIMING_CHOICE_HINT = `由本站自带的模型撰写。速度较快，深度略逊于北辰。${QIMING_USUAL}`;
 export const FUXING_CHOICE_HINT = `用你自己的 AI 写赏析。${FUXING_USUAL}`;
