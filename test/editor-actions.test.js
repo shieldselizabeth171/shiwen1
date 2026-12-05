@@ -261,6 +261,12 @@ test("print css hides the reading view top action bar", () => {
   assert.equal(print.includes("entry-delete-top"), false);
 });
 
+test("the creator toolbar stays two rows on desktop as well as tablet", () => {
+  const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
+  assert.match(css, /@media \(min-width: 450px\) \{\s*\.personal \.actions:has\(> \.owner-bar > \.rename\) > \.owner-bar \{\s*display: contents;/);
+  assert.equal(css.includes("max-width: 1279px"), false);
+});
+
 function readingBars() {
   return [...document.querySelectorAll(".pager")];
 }

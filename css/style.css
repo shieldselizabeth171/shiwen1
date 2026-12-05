@@ -730,9 +730,11 @@ footer.site-foot a { color: #3f4f48; }
   .personal .rename input { width: 100%; }
 }
 
-/* 平板与分屏才改这一行。440px 及更窄仍是手机上的逐行排列；
-   1280px 及以上的电脑窗口仍是原来的并排。 */
-@media (min-width: 450px) and (max-width: 1279px) {
+/* 440px 及更窄仍是手机上的逐行排列。更宽时，包括平板、分屏和电脑窗口，
+   都用同一套两行：上面两个按钮，下面名称和「修改名称」。
+   正文栏大约 760px，四个控件并成一行会挤在一起；原来 1280px 及以上仍用两行网格，
+   「复制分享链接」会竖在中间。 */
+@media (min-width: 450px) {
   .personal .actions:has(> .owner-bar > .rename) > .owner-bar {
     display: contents;
   }
