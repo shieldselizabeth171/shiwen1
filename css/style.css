@@ -3,43 +3,43 @@
    emilkowalski/skills (apple-design / animate) 与纯 CSS 液态毛玻璃材质。 */
 
 :root {
-  --bg: #f5f5f7;
-  --paper: #ffffff;
-  --paper-elevated: rgba(255, 255, 255, 0.86);
-  --nav-glass: rgba(245, 245, 247, 0.72);
-  --nav-glass-scrolled: rgba(255, 255, 255, 0.78);
-  --pill-glass: rgba(255, 255, 255, 0.72);
-  --ink: #1d1d1f;
-  --muted: #5e5e63;
-  --faint: #6e6e73;
-  --line: rgba(0, 0, 0, 0.08);
-  --line-strong: rgba(0, 0, 0, 0.14);
-  --specular: rgba(255, 255, 255, 0.92);
-  --accent: #0066cc;
-  --accent-2: #0071e3;
-  --accent-soft: rgba(0, 113, 227, 0.08);
-  --accent-ring: rgba(0, 113, 227, 0.32);
-  --gold: #0071e3;
-  --gold-soft: rgba(255, 255, 255, 0.84);
-  --hedu-bg: rgba(48, 209, 88, 0.065);
-  --hedu-line: rgba(40, 167, 69, 0.28);
-  --meta-bg: rgba(0, 0, 0, 0.032);
-  --link: #0066cc;
-  --link-hover: #004ea2;
-  --hero-gradient: linear-gradient(180deg, #1d1d1f 0%, #48484c 100%);
-  --ambient-top: radial-gradient(ellipse 82% 420px at 50% -110px, rgba(0, 113, 227, 0.095), rgba(90, 200, 250, 0.035) 45%, transparent 74%);
-  --progress-gradient: linear-gradient(90deg, #0066cc 0%, #0071e3 55%, #5ac8fa 100%);
+  --bg: #eae8e3;
+  --paper: #f6f4ef;
+  --paper-elevated: rgba(246, 244, 239, 0.90);
+  --nav-glass: rgba(234, 232, 227, 0.78);
+  --nav-glass-scrolled: rgba(246, 244, 239, 0.86);
+  --pill-glass: rgba(246, 244, 239, 0.78);
+  --ink: #262629;
+  --muted: #58585e;
+  --faint: #68686e;
+  --line: rgba(38, 38, 41, 0.09);
+  --line-strong: rgba(38, 38, 41, 0.15);
+  --specular: rgba(255, 253, 248, 0.65);
+  --accent: #2563a8;
+  --accent-2: #2c6cb0;
+  --accent-soft: rgba(44, 108, 176, 0.09);
+  --accent-ring: rgba(44, 108, 176, 0.28);
+  --gold: #2c6cb0;
+  --gold-soft: rgba(246, 244, 239, 0.90);
+  --hedu-bg: rgba(46, 138, 76, 0.075);
+  --hedu-line: rgba(46, 138, 76, 0.26);
+  --meta-bg: rgba(38, 38, 41, 0.042);
+  --link: #235d9e;
+  --link-hover: #18467a;
+  --hero-gradient: linear-gradient(180deg, #262629 0%, #4e4e54 100%);
+  --ambient-top: radial-gradient(ellipse 82% 380px at 50% -110px, rgba(44, 108, 176, 0.065), rgba(115, 169, 217, 0.025) 45%, transparent 74%);
+  --progress-gradient: linear-gradient(90deg, #2563a8 0%, #3b7cc0 58%, #6da3d4 100%);
   --shadow:
-    0 1px 2px rgba(0, 0, 0, 0.03),
-    0 8px 28px rgba(0, 0, 0, 0.045),
+    0 1px 2px rgba(38, 38, 41, 0.03),
+    0 8px 26px rgba(38, 38, 41, 0.045),
     inset 0 1px 0 var(--specular);
   --shadow-hover:
-    0 4px 14px rgba(0, 0, 0, 0.05),
-    0 18px 40px rgba(0, 102, 204, 0.085),
-    inset 0 1px 0 #ffffff;
+    0 4px 14px rgba(38, 38, 41, 0.05),
+    0 16px 36px rgba(37, 99, 168, 0.08),
+    inset 0 1px 0 rgba(255, 253, 248, 0.85);
   --shadow-glass:
-    0 8px 30px rgba(0, 0, 0, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    0 8px 28px rgba(38, 38, 41, 0.07),
+    inset 0 1px 0 rgba(255, 253, 248, 0.72);
   --radius-lg: 20px;
   --radius-md: 14px;
   --radius-sm: 10px;
@@ -97,7 +97,7 @@ h1, h2, h3 {
 a {
   color: var(--link);
   text-decoration: underline;
-  text-decoration-color: rgba(0, 102, 204, 0.35);
+  text-decoration-color: rgba(35, 93, 158, 0.32);
   text-underline-offset: 0.22em;
   text-decoration-thickness: 1px;
 }
@@ -120,7 +120,7 @@ button:focus-visible {
   z-index: 30;
   pointer-events: none;
   background: var(--progress-gradient);
-  box-shadow: 0 0 10px rgba(0, 113, 227, 0.45);
+  box-shadow: 0 0 8px rgba(44, 108, 176, 0.32);
   transform-origin: left center;
   transform: scaleX(0);
   opacity: 0;
@@ -150,7 +150,7 @@ button:focus-visible {
   backdrop-filter: saturate(180%) blur(22px);
   -webkit-backdrop-filter: saturate(180%) blur(22px);
   border-bottom: 1px solid var(--line);
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: inset 0 -1px 0 rgba(255, 253, 248, 0.35);
   transition:
     background-color 240ms var(--ease-apple),
     border-color 240ms var(--ease-apple),
@@ -161,8 +161,8 @@ button:focus-visible {
   background: var(--nav-glass-scrolled);
   border-bottom-color: var(--line-strong);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.55) inset,
-    0 10px 30px rgba(0, 0, 0, 0.06);
+    0 1px 0 rgba(255, 253, 248, 0.55) inset,
+    0 8px 26px rgba(38, 38, 41, 0.055);
 }
 
 .site-nav .nav-inner {
@@ -194,7 +194,7 @@ button:focus-visible {
   letter-spacing: 0.03em;
   color: var(--accent);
   background: var(--accent-soft);
-  border: 1px solid rgba(0, 113, 227, 0.16);
+  border: 1px solid rgba(44, 108, 176, 0.16);
   border-radius: 999px;
   padding: 0.08rem 0.5rem;
   line-height: 1.4;
@@ -231,13 +231,13 @@ button:focus-visible {
 
 .site-nav ul a[aria-current="page"] {
   background: var(--accent-2);
-  color: #ffffff;
+  color: #f7f9fc;
   border-color: transparent;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 4px 14px rgba(0, 113, 227, 0.28);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 3px 10px rgba(37, 99, 168, 0.20);
 }
-.site-nav ul a[aria-current="page"]:visited { color: #ffffff; }
+.site-nav ul a[aria-current="page"]:visited { color: #f7f9fc; }
 
 .site-nav .theme-item { display: flex; align-items: center; }
 
@@ -345,8 +345,8 @@ header.hero h1 {
 .library-intro {
   margin: 0.35rem 0 1.75rem;
   padding: 1.1rem 1.35rem 0.7rem;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(240, 247, 255, 0.88));
-  border: 1px solid rgba(0, 113, 227, 0.16);
+  background: linear-gradient(135deg, rgba(246, 244, 239, 0.96), rgba(235, 241, 247, 0.92));
+  border: 1px solid rgba(44, 108, 176, 0.16);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
 }
@@ -542,9 +542,9 @@ hr {
 }
 .timu-find button[aria-pressed="true"] {
   background: var(--accent-2);
-  color: #ffffff;
+  color: #f7f9fc;
   border-color: transparent;
-  box-shadow: 0 4px 12px rgba(0, 113, 227, 0.26);
+  box-shadow: 0 3px 10px rgba(37, 99, 168, 0.20);
 }
 .timu-group > h2 { margin: 1.5rem 0 0.75rem; }
 .timu-empty { color: var(--muted); margin: 0.4rem 0 1rem; }
@@ -585,17 +585,17 @@ hr {
   vertical-align: middle;
 }
 .badge.full {
-  border-color: rgba(40, 167, 69, 0.24);
-  color: #1b7a3d;
-  background: rgba(52, 199, 89, 0.11);
+  border-color: rgba(46, 138, 76, 0.24);
+  color: #216638;
+  background: rgba(46, 138, 76, 0.09);
 }
 .badge.partial {
-  border-color: rgba(217, 130, 0, 0.28);
-  color: #9c5b00;
-  background: rgba(255, 159, 10, 0.12);
+  border-color: rgba(186, 118, 22, 0.26);
+  color: #875308;
+  background: rgba(214, 146, 40, 0.10);
 }
 .badge.own {
-  border-color: rgba(0, 113, 227, 0.22);
+  border-color: rgba(44, 108, 176, 0.20);
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -829,15 +829,15 @@ footer.site-foot a { color: var(--muted); }
 
 .personal .btn-primary {
   background: var(--accent-2);
-  color: #ffffff;
+  color: #f7f9fc;
   border: 1px solid transparent;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 4px 14px rgba(0, 113, 227, 0.24);
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 3px 10px rgba(37, 99, 168, 0.20);
 }
 .personal .btn-primary:hover {
-  background: #0077ed;
-  color: #ffffff;
+  background: #2563a8;
+  color: #f7f9fc;
 }
 .personal .btn-quiet {
   background: var(--bg);
@@ -846,7 +846,7 @@ footer.site-foot a { color: var(--muted); }
 }
 .personal .btn-quiet:hover {
   color: var(--accent);
-  border-color: rgba(0, 113, 227, 0.32);
+  border-color: rgba(44, 108, 176, 0.28);
 }
 .personal .btn-danger {
   background: rgba(255, 59, 48, 0.06);
@@ -943,7 +943,7 @@ footer.site-foot a { color: var(--muted); }
 
 .personal .appreciate-wait {
   background: var(--accent-soft);
-  border: 1px solid rgba(0, 113, 227, 0.2);
+  border: 1px solid rgba(44, 108, 176, 0.2);
   border-radius: var(--radius-md);
   padding: 0.85rem 1.05rem 0.7rem;
   margin: 0.85rem 0 0.25rem;
@@ -963,7 +963,7 @@ footer.site-foot a { color: var(--muted); }
   margin-right: 0.45rem;
   border-radius: 50%;
   background: var(--accent-2);
-  box-shadow: 0 0 8px rgba(0, 113, 227, 0.65);
+  box-shadow: 0 0 6px rgba(44, 108, 176, 0.45);
   vertical-align: 0.08em;
   animation: appreciate-wait-pulse 1.6s ease-in-out infinite;
 }
@@ -1172,8 +1172,8 @@ footer.site-foot a { color: var(--muted); }
 }
 
 .sixiang-question {
-  background: linear-gradient(135deg, rgba(0, 113, 227, 0.085), rgba(90, 200, 250, 0.055));
-  border: 1px solid rgba(0, 113, 227, 0.24);
+  background: linear-gradient(135deg, rgba(44, 108, 176, 0.08), rgba(115, 169, 217, 0.05));
+  border: 1px solid rgba(44, 108, 176, 0.22);
   border-radius: var(--radius-lg);
   padding: 1.15rem 1.35rem;
   margin: 1.65rem 0;
@@ -1303,11 +1303,11 @@ a {
 
 .site-nav ul a:active {
   background: var(--accent-soft);
-  border-color: rgba(0, 113, 227, 0.35);
+  border-color: rgba(44, 108, 176, 0.32);
 }
 .site-nav ul a[aria-current="page"]:active {
-  background: #005bb5;
-  color: #ffffff;
+  background: #1d528c;
+  color: #f7f9fc;
   border-color: transparent;
 }
 .site-nav .brand:active { opacity: 0.72; }
@@ -1333,24 +1333,24 @@ a:active {
   .to-top:hover {
     color: var(--accent);
     background: var(--paper);
-    border-color: rgba(0, 113, 227, 0.32);
+    border-color: rgba(44, 108, 176, 0.28);
     box-shadow: var(--shadow-hover);
     transform: translateY(-1px);
   }
   .site-nav ul a[aria-current="page"]:hover {
-    color: #ffffff;
-    background: #0077ed;
+    color: #f7f9fc;
+    background: #2563a8;
     border-color: transparent;
-    box-shadow: 0 6px 18px rgba(0, 113, 227, 0.35);
+    box-shadow: 0 4px 14px rgba(37, 99, 168, 0.26);
     transform: translateY(-1px);
   }
   .issue:hover {
-    border-color: rgba(0, 113, 227, 0.24);
+    border-color: rgba(44, 108, 176, 0.22);
     box-shadow: var(--shadow-hover);
     transform: translateY(-2px);
   }
   .personal .ai-choice:hover {
-    border-color: rgba(0, 113, 227, 0.28);
+    border-color: rgba(44, 108, 176, 0.24);
     box-shadow: var(--shadow-hover);
     transform: translateY(-2px);
   }
@@ -1370,13 +1370,13 @@ a:active {
     transform: translateY(-1px);
   }
   .personal .btn-primary:not(:disabled):hover {
-    box-shadow: 0 6px 20px rgba(0, 113, 227, 0.34);
+    box-shadow: 0 4px 14px rgba(37, 99, 168, 0.26);
   }
   .timu-find button:not([aria-pressed="true"]):hover,
   .export-actions .btn:not(:disabled):hover,
   .personal .method-tabs button:not([aria-selected="true"]):hover {
     color: var(--accent);
-    border-color: rgba(0, 113, 227, 0.32);
+    border-color: rgba(44, 108, 176, 0.28);
     background: var(--paper);
   }
   .site-nav ul a:hover:active,
