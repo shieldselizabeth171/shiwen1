@@ -14,6 +14,8 @@ database_id = "00000000-0000-0000-0000-000000000000"
 [ai]
 binding = "AI"
 
-# 「北辰」（文章视频分析）的 webhook 地址、webhook 密钥和写回密钥
-# 只用 wrangler secret put 放在服务端，不要写进这个文件：
-# GROK_ROUTINE_URL、GROK_ROUTINE_KEY、APPRECIATE_CALLBACK_SECRET
+# 「北辰」支持两种接法，均通过 wrangler secret put 放在服务端，不要写进本文件：
+# 1. 云端模型 API（优先，默认对接 Google AI Studio OpenAI 兼容接口，也可填其他兼容服务）：
+#    BEICHEN_API_KEY、BEICHEN_MODEL、BEICHEN_API_URL（可选，不填默认走 Google AI Studio）
+# 2. 原 Grok Bot 兜底 webhook（仅在未配置 BEICHEN_API_KEY / BEICHEN_MODEL 时启用）：
+#    GROK_ROUTINE_URL、GROK_ROUTINE_KEY、APPRECIATE_CALLBACK_SECRET

@@ -44,12 +44,19 @@ export function beichenUsualCopy(capMs = BEICHEN_WAIT_CAP_MS) {
 }
 
 export const BEICHEN_USUAL = beichenUsualCopy(BEICHEN_WAIT_CAP_MS);
+export const BEICHEN_API_USUAL = "通常大约半分钟到两分钟。";
 
-export function beichenChoiceHint(text = "") {
+export function beichenChoiceHint(text = "", mode = "grok") {
+  if (mode === "api") {
+    return `由云端大模型直连撰写。赏析更为深入，将使用管理员的云端模型额度。${BEICHEN_API_USUAL}`;
+  }
   return `由「文章视频分析」撰写。赏析更为深入，完成较慢，将使用管理员的 Grok Bot 额度。${beichenUsualCopy(beichenCapMs(text))}`;
 }
 
-export function beichenOwnerHint(text = "") {
+export function beichenOwnerHint(text = "", mode = "grok") {
+  if (mode === "api") {
+    return `${BEICHEN_API_USUAL}请北辰撰写后，本页会等待返回。确认之前不会进入公开目录。`;
+  }
   return `${beichenUsualCopy(beichenCapMs(text))}请北辰撰写后，本页会等待写回。确认之前不会进入公开目录。`;
 }
 
@@ -108,8 +115,14 @@ export function ownerJobAfterWait(state, error) {
   };
 }
 
-export function appreciationWaitCopy(engine, phase = "started", text = "") {
+export function appreciationWaitCopy(engine, phase = "started", text = "", mode = "grok") {
   if (engine === "grok") {
+    if (mode === "api") {
+      return {
+        summary: "已开始请北辰撰写。请求已发往云端模型，写完或失败才会回到本页。",
+        usual: BEICHEN_API_USUAL,
+      };
+    }
     const usual = beichenUsualCopy(beichenCapMs(text));
     if (phase === "accepted") {
       return {

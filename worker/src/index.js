@@ -8,6 +8,11 @@ export default {
       ip: request.headers.get("CF-Connecting-IP") || "",
       allowPrivate: false,
       ai: env.AI,
+      beichen: {
+        url: env.BEICHEN_API_URL || "",
+        apiKey: env.BEICHEN_API_KEY || "",
+        model: env.BEICHEN_MODEL || "",
+      },
       grok: {
         url: env.GROK_ROUTINE_URL || "",
         key: env.GROK_ROUTINE_KEY || "",

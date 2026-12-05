@@ -95,6 +95,11 @@ const server = createServer(async (req, res) => {
       ip: req.socket.remoteAddress || "",
       allowPrivate: process.env.ALLOW_LOCAL_FETCH === "1",
       ai: process.env.MOCK_AI === "1" ? mockAi() : undefined,
+      beichen: {
+        url: process.env.BEICHEN_API_URL || "",
+        apiKey: process.env.BEICHEN_API_KEY || "",
+        model: process.env.BEICHEN_MODEL || "",
+      },
     });
     const payload = Buffer.from(await response.arrayBuffer());
     const out = {};
