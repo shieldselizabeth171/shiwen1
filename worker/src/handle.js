@@ -1,7 +1,8 @@
 import { decodeHtmlBytes } from "../../js/decode.js";
 import { appreciateArticle, assertAppreciable } from "./appreciate.js";
 import { articleFromHtml } from "./article.js";
-import { GROK_NOT_READY, draftFromCallback, grokReady, wakeGrok } from "./grok.js";
+import { BEICHEN_NOT_READY, appreciateWithBeichenApi, beichenMode } from "./beichen.js";
+import { draftFromCallback, wakeGrok } from "./grok.js";
 import {
   assertPublicHttpUrl,
   passwordLookup,
@@ -291,7 +292,10 @@ async function dispatch(request, ctx) {
   const day = shanghaiDay(now);
   const db = ctx.db;
 
-  if (route.name === "health" && request.method === "GET") return json({ ok: true, grok: grokReady(ctx.grok) });
+  if (route.name === "health" && request.method === "GET") {
+    const mode = beichenMode(ctx);
+    return json({ ok: true, grok: mode !== "none", beichenMode: mode });
+  }
 
   if (route.name === "pages" && request.method === "POST") {
     const body = await readJson(request);
@@ -358,13 +362,13 @@ async function dispatch(request, ctx) {
     const article = assertAppreciable(body.text);
     const title = typeof body.title === "string" ? body.title : "";
     if (body.engine === "grok") {
-      if (!grokReady(ctx.grok)) throw new PublicError(GROK_NOT_READY, 503);
+      const mode = beichenMode(ctx);
+      if (mode === "none") throw new PublicError(BEICHEN_NOT_READY, 503);
       const ipHash = (await sha256hex(`shiwen:${ctx.ip || "none"}`)).slice(0, 32);
       await limit(db, day, "grok-ip", ipHash, 6, "今日当前网络请求北辰撰写的次数已用完，请明日再试。可改用启明，或按小标题整理。");
       await limit(db, day, "grok-page", access.page.id, 4, "本页今日请求北辰撰写的次数已用完，请明日再试。可改用启明，或按小标题整理。");
       await limit(db, day, "grok-all", "all", 8, "今日全站请求北辰撰写的次数已用完，以免用尽管理员的额度。请明日再试，或改用启明、按小标题整理。");
       const id = crypto.randomUUID();
-      const callbackUrl = new URL(`/v1/appreciate-jobs/${id}`, request.url).toString();
       try {
         await db.insertJob({
           id,
@@ -384,6 +388,34 @@ async function dispatch(request, ctx) {
         }
         throw error;
       }
+      if (mode === "api") {
+        try {
+          const draft = await appreciateWithBeichenApi(ctx.beichen, { text: article, title });
+          await db.finishJob(id, {
+            status: "done",
+            error: "",
+            draft,
+            now: new Date().toISOString(),
+          });
+          return json({
+            ok: true,
+            status: "done",
+            mode: "api",
+            jobId: id,
+            draft,
+            note: "北辰已写好。请修改并核对可背句是否出自原文，然后再保存。当前尚未保存。",
+          });
+        } catch (error) {
+          await db.finishJob(id, {
+            status: "failed",
+            error: error instanceof PublicError ? error.message : "北辰本次未能完成撰写。",
+            draft: null,
+            now: new Date().toISOString(),
+          });
+          throw error;
+        }
+      }
+      const callbackUrl = new URL(`/v1/appreciate-jobs/${id}`, request.url).toString();
       try {
         await wakeGrok(ctx.grok, {
           source: "shiwen-pages",
@@ -405,6 +437,7 @@ async function dispatch(request, ctx) {
       return json({
         ok: true,
         status: "waiting",
+        mode: "grok",
         jobId: id,
         note: "已通知北辰开始撰写。这只表示已经开始，尚未完成。网页将等待回传，不会自动保存。",
       });

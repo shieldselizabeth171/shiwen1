@@ -321,8 +321,8 @@ function mountAppreciateWait(host, { id, summary, usual, extra, startedAt }) {
   };
 }
 
-function showEngineWait(host, id, engine, phase, extra, startedAt, text = "") {
-  const copy = appreciationWaitCopy(engine, phase, text);
+function showEngineWait(host, id, engine, phase, extra, startedAt, text = "", mode = "grok") {
+  const copy = appreciationWaitCopy(engine, phase, text, mode);
   return mountAppreciateWait(host, {
     id,
     summary: copy.summary,
@@ -936,7 +936,7 @@ async function renderEditor(main, page, token, existing) {
   const grokHint = el("p", {
     class: "hint",
     id: "grok-hint",
-    text: "北辰尚未配置。管理员尚未在保存服务中设置 webhook 与写回密钥，目前无法将赏析回传到网页。请先使用启明或辅星，或按小标题整理。",
+    text: "北辰尚未配置。管理员尚未在保存服务中设置云端模型接口或兜底 webhook，目前无法将赏析回传到网页。请先使用启明或辅星，或按小标题整理。",
   });
   grokButton.disabled = true;
   const savedLocal = localAi
@@ -1037,15 +1037,17 @@ async function renderEditor(main, page, token, existing) {
     readyStatus,
   ]);
   let grokReady = false;
+  let beichenMode = "grok";
   function syncChoiceLength() {
     const notice = document.querySelector("#beichen-long-notice");
-    if (notice) notice.hidden = !(article && isLongBeichenText(article.text));
-    if (grokReady) grokHint.textContent = beichenChoiceHint(article ? article.text : "");
+    if (notice) notice.hidden = beichenMode === "api" || !(article && isLongBeichenText(article.text));
+    if (grokReady) grokHint.textContent = beichenChoiceHint(article ? article.text : "", beichenMode);
   }
   api.health().then((data) => {
     if (data && data.grok) {
       grokReady = true;
-      grokHint.textContent = beichenChoiceHint(article ? article.text : "");
+      beichenMode = data.beichenMode === "api" ? "api" : "grok";
+      syncChoiceLength();
       if (grokButton.textContent === "北辰") grokButton.disabled = false;
     }
   }).catch(() => {});
@@ -1249,10 +1251,19 @@ async function runAuto() {
     }
     setChoiceBusy(true);
     setBusy(grokButton, true, "正在等待北辰…");
-    const wait = showEngineWait(readyStatus, "appreciate-wait", "grok", "starting", APPRECIATE_UNSAVED, 0, article.text);
+    const wait = showEngineWait(readyStatus, "appreciate-wait", "grok", "starting", APPRECIATE_UNSAVED, 0, article.text, beichenMode);
     try {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
       const started = await api.appreciate(page.id, token, article.text, titleHint, "grok");
+      if (started && started.status === "done" && started.draft && started.draft.core) {
+        stopAppreciateWait();
+        clearPendingBeichen(localStorage);
+        readyStatus.replaceChildren();
+        showAppreciation(started.draft, "北辰已写好。请修改并核对可背句是否出自原文，然后再保存。当前尚未保存。");
+        setBusy(grokButton, false, "北辰");
+        setChoiceBusy(false);
+        return;
+      }
       if (!started.jobId) throw new Error(BEICHEN_NO_JOB);
       writePendingBeichen(localStorage, {
         pageId: page.id,
@@ -1552,7 +1563,7 @@ async function startOwnerBeichen(page, token, entry, startedAt = 0) {
   try {
     const started = await api.appreciate(page.id, token, beichenSourceText(entry), entry.title || "", "grok");
     if (!started || !started.jobId) throw new Error(BEICHEN_NO_JOB);
-    return writeOwnerCatalogEntry(localStorage, entry.id, {
+    const saved = writeOwnerCatalogEntry(localStorage, entry.id, {
       autoStarted: true,
       jobId: started.jobId,
       error: "",
@@ -1560,6 +1571,8 @@ async function startOwnerBeichen(page, token, entry, startedAt = 0) {
       startedAt: origin,
       waitEnded: false,
     });
+    const immediateDraft = started.status === "done" && started.draft && started.draft.core ? started.draft : null;
+    return { ...saved, immediateDraft };
   } catch (error) {
     const messageText = error.message || `${BEICHEN_FAILED}可改用启明，或按小标题整理。`;
     return writeOwnerCatalogEntry(localStorage, entry.id, {
@@ -1597,6 +1610,7 @@ function mountOwnerCatalog(page, entry, token) {
   ]);
 
   let ownerWaitView = null;
+  let ownerBeichenMode = "grok";
 
   function paint() {
     ownerWaitView = null;
@@ -1655,10 +1669,10 @@ function mountOwnerCatalog(page, entry, token) {
     const ask = el("button", { type: "button", class: "btn btn-quiet", id: "owner-beichen", text: "请北辰撰写" });
     ask.addEventListener("click", () => askBeichen(complete));
     actions.append(ask);
-    if (!state.waitEnded && isLongBeichenText(source)) {
+    if (ownerBeichenMode !== "api" && !state.waitEnded && isLongBeichenText(source)) {
       status.append(el("p", { class: "hint", id: "owner-beichen-long-notice", text: BEICHEN_LONG_NOTICE }));
     }
-    status.append(el("p", { class: "hint", id: "owner-beichen-duration", text: beichenOwnerHint(source) }));
+    status.append(el("p", { class: "hint", id: "owner-beichen-duration", text: beichenOwnerHint(source, ownerBeichenMode) }));
   }
 
   async function askBeichen(complete) {
@@ -1666,9 +1680,14 @@ function mountOwnerCatalog(page, entry, token) {
     for (const button of actions.querySelectorAll("button")) button.disabled = true;
     const startedAt = Date.now();
     const source = beichenSourceText(entry);
-    ownerWaitView = showEngineWait(status, "owner-beichen-wait", "grok", "starting", BEICHEN_OWNER_PENDING, startedAt, source);
+    ownerWaitView = showEngineWait(status, "owner-beichen-wait", "grok", "starting", BEICHEN_OWNER_PENDING, startedAt, source, ownerBeichenMode);
     const state = await startOwnerBeichen(page, token, entry, startedAt);
     if (watch !== ownerWatch) return;
+    if (state.immediateDraft) {
+      stopAppreciateWait();
+      await applyOwnerDraft(state.immediateDraft, { force: false });
+      return;
+    }
     paint();
     if (state.jobId) followOwnerJob(watch, state.jobId);
   }
@@ -1780,6 +1799,13 @@ function mountOwnerCatalog(page, entry, token) {
   }
 
   paint();
+  api.health().then((data) => {
+    if (watch !== ownerWatch) return;
+    if (data && data.beichenMode === "api" && ownerBeichenMode !== "api") {
+      ownerBeichenMode = "api";
+      if (!ownerWaitView) paint();
+    }
+  }).catch(() => {});
   const pendingJob = ownerEntryState(entry.id);
   if (pendingJob.jobId) followOwnerJob(watch, pendingJob.jobId, { once: Boolean(pendingJob.waitEnded) });
   return panel;
