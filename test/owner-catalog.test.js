@@ -242,6 +242,7 @@ test("the public essay matches the catalog page and omits the full text", () => 
   });
   const nav = html.match(/<nav[\s\S]*?<\/nav>/)[0];
   assert.match(nav, />目录</);
+  assert.match(nav, />按题找</);
   assert.match(nav, />关于</);
   assert.equal(nav.includes("自留文库"), false);
   assert.equal(nav.includes("p.html"), false);

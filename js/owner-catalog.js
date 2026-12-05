@@ -505,6 +505,7 @@ export function renderPublicEssay(entry, neighbors = {}) {
     <a class="brand" href="../index.html">时文细读站<span class="brand-hint">回首页</span></a>
     <ul>
       <li><a href="../index.html">目录</a></li>
+      <li><a href="../timu.html">按题找</a></li>
       <li><a href="../about.html">关于</a></li>
     </ul>
   </div>
