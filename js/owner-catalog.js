@@ -11,8 +11,71 @@ export const MAX_ARTICLE_CHARS = 16000;
 export const ARTICLE_TOO_SHORT = "这篇文章太短，无法生成自动赏析。请更换一篇完整文章，或改为按小标题整理。";
 export const ARTICLE_TOO_LONG = "这篇文章过长，自动赏析无法读完。请删至一万六千字以内再试，或改为按小标题整理。";
 export const BEICHEN_FAILED = "北辰未能将赏析回传到网页。";
-export const BEICHEN_TIMEOUT = "已等待数分钟，网页尚未收到回传。若结果只留在对话中，本页无法接收。可稍后查看，或改用启明。";
 export const BEICHEN_NO_JOB = "北辰未能开始。";
+export const BEICHEN_WAIT_CAP_MS = 6 * 60 * 1000;
+export const QIMING_USUAL = "通常比北辰快，大约一两分钟内。";
+export const BEICHEN_USUAL = "通常大约 2 到 5 分钟。本页最多等待约 6 分钟。";
+export const FUXING_USUAL = "用时取决于你自己的模型和电脑，没有固定时长。";
+export const QIMING_CHOICE_HINT = `由本站自带的模型撰写。速度较快，深度略逊于北辰。${QIMING_USUAL}`;
+export const BEICHEN_CHOICE_HINT = `由「文章视频分析」撰写。赏析更为深入，完成较慢，将使用管理员的 Grok Bot 额度。${BEICHEN_USUAL}`;
+export const FUXING_CHOICE_HINT = `用你自己的 AI 写赏析。${FUXING_USUAL}`;
+export const BEICHEN_OWNER_HINT = `${BEICHEN_USUAL}请北辰撰写后，本页会等待写回。确认之前不会进入公开目录。`;
+export const BEICHEN_STILL_WAITING = "刚才查询，保存服务仍显示为等待，尚未写回。";
+export const APPRECIATE_UNSAVED = "当前尚未保存。";
+export const BEICHEN_OWNER_PENDING = "写完后填入本则，供你核对。确认之前不会进入公开目录。";
+
+export function formatWaitDuration(ms) {
+  const safe = Number.isFinite(ms) ? Math.max(0, ms) : 0;
+  const totalSeconds = Math.floor(safe / 1000);
+  if (totalSeconds <= 0) return "不到 1 秒";
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes <= 0) return `${seconds} 秒`;
+  if (seconds === 0) return `${minutes} 分钟`;
+  return `${minutes} 分 ${seconds} 秒`;
+}
+
+export function waitedLabel(ms) {
+  const phrase = formatWaitDuration(ms);
+  return phrase.startsWith("不到") ? `已等待${phrase}` : `已等待 ${phrase}`;
+}
+
+export function beichenTimeoutMessage(elapsedMs) {
+  return `${waitedLabel(elapsedMs)}，网页尚未收到回传。超时之后，本页可能收不到稍后才写回的结果。若结果只留在对话中，本页无法接收。可稍后查看，或改用启明。`;
+}
+
+export const BEICHEN_TIMEOUT = beichenTimeoutMessage(BEICHEN_WAIT_CAP_MS);
+
+export function appreciationWaitCopy(engine, phase = "started") {
+  if (engine === "grok") {
+    if (phase === "accepted") {
+      return {
+        summary: "已通知北辰开始撰写。这只表示已经开始，尚未完成。本页正在等待回传。",
+        usual: BEICHEN_USUAL,
+      };
+    }
+    return {
+      summary: "正在请北辰开始撰写。要等保存服务接下，才算已经开始。",
+      usual: BEICHEN_USUAL,
+    };
+  }
+  if (engine === "local") {
+    return {
+      summary: "已开始请辅星撰写。请求已经发到你自己的模型，写完或连不上才会回到本页。中间没有更细的进度。",
+      usual: FUXING_USUAL,
+    };
+  }
+  return {
+    summary: "已开始请启明撰写。请求已经发出，写完或失败才会回到本页。中间没有更细的进度。",
+    usual: QIMING_USUAL,
+  };
+}
+
+export function beichenTimeoutMs() {
+  const value = Number(globalThis.SHIWEN_BEICHEN_TIMEOUT_MS);
+  if (Number.isFinite(value) && value >= 0) return value;
+  return BEICHEN_WAIT_CAP_MS;
+}
 export const PUBLISH_INSTRUCTIONS =
   "这只是准备好的文件，网站还没有改。请另开拉取请求，不要直接推送到 main，也不要自动合并。站长核对并同意之前，不要合并。公开页面不要放「正文」全文，只保留短引和原文链接。不要新建同题共读。不需要新的密钥，也不用重新部署保存服务。";
 
@@ -77,20 +140,26 @@ export function beichenPollInterval() {
 }
 
 export async function pollBeichenJob(readJob, options = {}) {
-  const timeoutMs = options.timeoutMs ?? 6 * 60 * 1000;
+  const timeoutMs = options.timeoutMs ?? beichenTimeoutMs();
   const intervalMs = options.intervalMs ?? beichenPollInterval();
   const now = options.now || (() => Date.now());
   const wait = options.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const onStatus = typeof options.onStatus === "function" ? options.onStatus : null;
   const started = now();
+  const clockStart = Number.isFinite(options.startedAt) ? options.startedAt : started;
+  let elapsedMs = 0;
   for (;;) {
     const job = await readJob();
     if (job?.status === "done" && job.draft && job.draft.core) return job.draft;
     if (job?.status === "failed") throw new Error(job.error || BEICHEN_FAILED);
-    if (now() - started >= timeoutMs) break;
+    elapsedMs = Math.max(0, now() - started);
+    if (elapsedMs >= timeoutMs) break;
+    if (onStatus) onStatus({ status: String(job?.status || ""), elapsedMs });
     await wait(intervalMs);
-    if (now() - started >= timeoutMs) break;
+    elapsedMs = Math.max(0, now() - started);
+    if (elapsedMs >= timeoutMs) break;
   }
-  throw new Error(BEICHEN_TIMEOUT);
+  throw new Error(beichenTimeoutMessage(Math.max(0, elapsedMs + (started - clockStart))));
 }
 
 export function readOwnerCatalogState(storage) {

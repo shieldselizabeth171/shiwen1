@@ -562,6 +562,35 @@ footer.site-foot a { color: #3f4f48; }
   padding: 0.75rem 0.8rem 0.35rem;
 }
 .personal .ai-choice .hint { margin-top: 0.35rem; }
+.personal .appreciate-wait {
+  background: var(--gold-soft);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--gold);
+  border-radius: 10px;
+  padding: 0.7rem 0.9rem 0.55rem;
+  margin: 0.75rem 0 0.2rem;
+  color: var(--ink);
+}
+.personal .appreciate-wait p { margin: 0.28rem 0; }
+.personal .appreciate-wait-summary { margin-top: 0; }
+.personal .appreciate-wait-elapsed {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.personal .appreciate-wait-mark {
+  display: inline-block;
+  width: 0.42rem;
+  height: 0.42rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--gold);
+  vertical-align: 0.08em;
+  animation: appreciate-wait-pulse 1.8s ease-in-out infinite;
+}
+@keyframes appreciate-wait-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
 .personal #local-settings {
   margin-top: 0.75rem;
   padding-top: 0.75rem;
@@ -834,6 +863,7 @@ a:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .personal .appreciate-wait-mark { animation: none; }
   .site-nav ul a,
   .site-nav .brand,
   .pager a,

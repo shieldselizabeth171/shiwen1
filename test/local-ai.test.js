@@ -14,6 +14,7 @@ import {
   readLocalAiSettings,
   writeLocalAiSettings,
 } from "../js/local-ai.js";
+import { FUXING_CHOICE_HINT } from "../js/owner-catalog.js";
 
 test("local settings stay in their own key and the prompt uses the fixed exam pool", () => {
   const map = new Map([["shiwen.personal.v1", "{\"tokens\":{\"a\":1}}"]]);
@@ -186,7 +187,8 @@ test("the editor offers local appreciation and a paste fallback without calling 
     document.querySelector("#use-paste").click();
     assert.equal(document.querySelector("#read-ready").hidden, false);
     assert.equal(document.querySelector("#local-appreciate").textContent, "辅星");
-    assert.equal(document.querySelector("#local-choice-hint").textContent, "用你自己的 AI 写赏析。");
+    assert.equal(document.querySelector("#local-choice-hint").textContent, FUXING_CHOICE_HINT);
+    assert.match(FUXING_CHOICE_HINT, /没有固定时长/);
     assert.equal(document.querySelector("#local-open"), null);
     assert.equal(document.querySelector("#local-settings").hidden, true);
     assert.match(document.querySelector("#local-device-hint").textContent, /复制提示词|贴回来/);

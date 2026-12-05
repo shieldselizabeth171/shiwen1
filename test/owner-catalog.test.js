@@ -15,12 +15,23 @@ import {
   normalizePageId,
   ownerLibraryId,
   patchNextPager,
+  appreciationWaitCopy,
+  BEICHEN_CHOICE_HINT,
+  BEICHEN_OWNER_HINT,
+  BEICHEN_STILL_WAITING,
+  BEICHEN_USUAL,
+  beichenTimeoutMessage,
+  FUXING_CHOICE_HINT,
+  FUXING_USUAL,
+  formatWaitDuration,
   pollBeichenJob,
   previousCatalogItem,
   publicEssayFile,
+  QIMING_CHOICE_HINT,
+  QIMING_USUAL,
   renderPublicEssay,
   shouldAutoStartBeichen,
-  BEICHEN_TIMEOUT,
+  waitedLabel,
 } from "../js/owner-catalog.js";
 
 const root = new URL("../", import.meta.url);
@@ -118,10 +129,57 @@ test("polling surfaces the existing 北辰 error and timeout", async () => {
       now: () => ticks++ * 1000,
       sleep: async () => {},
     }),
-    (error) => error.message === BEICHEN_TIMEOUT,
+    (error) => error.message === beichenTimeoutMessage(1000),
   );
-  const draft = await pollBeichenJob(async () => ({ status: "done", draft: { core: "已经写好。" } }), { intervalMs: 1 });
+  const seen = [];
+  let reads = 0;
+  const draft = await pollBeichenJob(async () => {
+    reads += 1;
+    if (reads < 3) return { status: "waiting" };
+    return { status: "done", draft: { core: "已经写好。" } };
+  }, {
+    intervalMs: 1,
+    timeoutMs: 10000,
+    now: () => 0,
+    sleep: async () => {},
+    onStatus(info) { seen.push(info.status); },
+  });
   assert.equal(draft.core, "已经写好。");
+  assert.deepEqual(seen, ["waiting", "waiting"]);
+});
+
+test("duration labels stay approximate and the timeout names the elapsed wait", () => {
+  assert.equal(formatWaitDuration(0), "不到 1 秒");
+  assert.equal(formatWaitDuration(999), "不到 1 秒");
+  assert.equal(formatWaitDuration(1000), "1 秒");
+  assert.equal(formatWaitDuration(61000), "1 分 1 秒");
+  assert.equal(formatWaitDuration(6 * 60 * 1000), "6 分钟");
+  assert.equal(waitedLabel(0), "已等待不到 1 秒");
+  assert.equal(waitedLabel(6 * 60 * 1000), "已等待 6 分钟");
+  assert.match(QIMING_USUAL, /大约一两分钟内/);
+  assert.equal(QIMING_USUAL.includes("秒"), false);
+  assert.match(QIMING_CHOICE_HINT, /通常比北辰快/);
+  assert.match(BEICHEN_USUAL, /2 到 5 分钟/);
+  assert.match(BEICHEN_USUAL, /最多等待约 6 分钟/);
+  assert.match(BEICHEN_CHOICE_HINT, /2 到 5 分钟/);
+  assert.match(FUXING_USUAL, /没有固定时长/);
+  assert.match(FUXING_CHOICE_HINT, /没有固定时长/);
+  assert.match(BEICHEN_OWNER_HINT, /等待写回/);
+  const timeout = beichenTimeoutMessage(6 * 60 * 1000);
+  assert.match(timeout, /已等待 6 分钟/);
+  assert.match(timeout, /尚未收到回传/);
+  assert.match(timeout, /稍后才写回/);
+  assert.match(timeout, /若结果只留在对话中，本页无法接收/);
+  const started = appreciationWaitCopy("grok", "starting");
+  const accepted = appreciationWaitCopy("grok", "accepted");
+  assert.match(started.summary, /正在请北辰开始撰写/);
+  assert.match(accepted.summary, /已通知北辰开始撰写/);
+  assert.match(accepted.summary, /正在等待回传/);
+  assert.equal(accepted.usual, BEICHEN_USUAL);
+  assert.match(appreciationWaitCopy("workers").summary, /已开始请启明撰写/);
+  assert.match(appreciationWaitCopy("local").summary, /已开始请辅星撰写/);
+  assert.match(BEICHEN_STILL_WAITING, /仍显示为等待/);
+  assert.equal(accepted.summary.includes("%"), false);
 });
 
 test("the public essay matches the catalog page and omits the full text", () => {
@@ -296,6 +354,8 @@ const ui = {
   appreciate: "limit",
   confirm: false,
   confirms: [],
+  jobWaits: 0,
+  holdMs: 0,
 };
 const calls = [];
 
@@ -362,6 +422,8 @@ function installEnvironment() {
   ui.appreciate = "limit";
   ui.confirm = false;
   ui.confirms = [];
+  ui.jobWaits = 0;
+  ui.holdMs = 0;
   calls.length = 0;
   document.getElementById("main").replaceChildren();
 }
@@ -379,6 +441,8 @@ function restoreEnvironment() {
   globalThis.confirm = previousGlobals.confirm;
   delete globalThis.SHIWEN_OPTIONAL_LOADERS;
   delete globalThis.SHIWEN_NO_BOOT;
+  delete globalThis.SHIWEN_BEICHEN_POLL_MS;
+  delete globalThis.SHIWEN_BEICHEN_TIMEOUT_MS;
 }
 
 function installFetch() {
@@ -409,6 +473,10 @@ function installFetch() {
       return jsonResponse({ ok: true, entry: saved });
     }
     if (method === "POST" && target.includes("/v1/appreciate")) {
+      if (ui.appreciate === "hold") {
+        await new Promise((resolve) => setTimeout(resolve, ui.holdMs || 0));
+        return jsonResponse({ ok: true, draft: { core: "已经写好。", title: "手里的光" } });
+      }
       if (ui.appreciate === "limit") return jsonResponse({ ok: false, error: rateLimit }, 429);
       if (ui.appreciate === "job") {
         return jsonResponse({ ok: true, status: "waiting", jobId, note: "已通知北辰开始撰写。" });
@@ -416,6 +484,10 @@ function installFetch() {
       return jsonResponse({ ok: false, error: "北辰未能开始。" }, 502);
     }
     if (method === "GET" && target.includes("/v1/appreciate-jobs/")) {
+      if (ui.jobWaits > 0) {
+        ui.jobWaits -= 1;
+        return jsonResponse({ ok: true, status: "waiting", error: "", draft: null });
+      }
       return jsonResponse({
         ok: true,
         status: "done",
@@ -474,6 +546,10 @@ test("other libraries and visitors do not get auto-北辰 or publish", async () 
     await boot();
     assert.equal(document.querySelector("#owner-catalog"), null);
     assert.equal(document.querySelector("#publish-catalog"), null);
+    assert.equal(document.querySelector("#owner-beichen"), null);
+    assert.equal(document.querySelector("#owner-beichen-duration"), null);
+    assert.equal(document.querySelector("#owner-beichen-wait"), null);
+    assert.equal(document.querySelector("#appreciate-wait"), null);
     assert.equal(document.body.textContent.includes("仅供阅读"), true);
 
     window.SHIWEN_OWNER_LIBRARY_ID = "";
@@ -654,6 +730,227 @@ test("北辰's finished draft is saved into an incomplete entry and keeps the ar
     await boot();
     assert.equal(document.querySelector("#publish-catalog").disabled, false);
     assert.equal(appreciatePosts().length, 1);
+  } finally {
+    restoreEnvironment();
+  }
+});
+
+const plainArticle = `账要算完，手艺要守住。把日子过成可以回看的句子，批评要换成做法。${"再补一句，让篇幅超过自动赏析的下限。".repeat(3)}`;
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForTextChange(read, previous, timeout = 2500) {
+  const start = Date.now();
+  let current = previous;
+  while (Date.now() - start < timeout) {
+    await delay(50);
+    current = read();
+    if (current && current !== previous) return current;
+  }
+  return current;
+}
+
+async function openChoices(boot) {
+  setPageUrl(`?id=${ownerId}&new=1`);
+  await boot();
+  await flush();
+  document.querySelector("#paste-text").value = plainArticle;
+  document.querySelector("#use-paste").click();
+  assert.equal(document.querySelector("#read-ready").hidden, false);
+}
+
+test("choice hints say how long each engine usually takes before it starts", async () => {
+  installEnvironment();
+  installFetch();
+  const boot = await loadBoot();
+  try {
+    await openChoices(boot);
+    assert.equal(document.querySelector("#qiming-choice-hint").textContent, QIMING_CHOICE_HINT);
+    assert.equal(document.querySelector("#local-choice-hint").textContent, FUXING_CHOICE_HINT);
+    assert.equal(document.querySelector("#grok-appreciate").disabled, false);
+    assert.equal(document.querySelector("#grok-hint").textContent, BEICHEN_CHOICE_HINT);
+    assert.equal(document.querySelector("#appreciate-wait"), null);
+    assert.ok(document.querySelector("#auto-appreciate"));
+    assert.equal(document.querySelector("#owner-beichen"), null);
+  } finally {
+    restoreEnvironment();
+  }
+});
+
+test("启明 shows a moving wait and then the finished draft", async () => {
+  installEnvironment();
+  installFetch();
+  const boot = await loadBoot();
+  try {
+    ui.appreciate = "hold";
+    ui.holdMs = 1300;
+    await openChoices(boot);
+    document.querySelector("#auto-appreciate").click();
+    await delay(180);
+    const wait = document.querySelector("#appreciate-wait");
+    assert.match(wait.textContent, /已开始请启明撰写/);
+    assert.match(wait.textContent, /大约一两分钟内/);
+    assert.match(wait.textContent, /已等待不到 1 秒/);
+    assert.match(wait.textContent, /当前尚未保存/);
+    assert.equal(wait.textContent.includes("%"), false);
+    assert.equal(document.querySelector("#auto-appreciate").textContent, "正在请启明撰写…");
+    const first = document.querySelector(".appreciate-wait-elapsed-text").textContent;
+    const next = await waitForTextChange(
+      () => document.querySelector(".appreciate-wait-elapsed-text")?.textContent || "",
+      first,
+    );
+    assert.match(next, /已等待 1 秒/);
+    await delay(500);
+    assert.equal(document.querySelector("#appreciate-wait"), null);
+    assert.match(document.querySelector("[name=core]").value, /已经写好/);
+    assert.equal(document.querySelector("#auto-appreciate").textContent, "启明");
+  } finally {
+    restoreEnvironment();
+  }
+});
+
+test("辅星 shows a moving wait that depends on the reader's own model", async () => {
+  installEnvironment();
+  installFetch();
+  globalThis.SHIWEN_OPTIONAL_LOADERS["local-ai"] = async () => ({
+    readLocalAiSettings() {
+      return { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b", apiKey: "" };
+    },
+    writeLocalAiSettings(_storage, settings) {
+      return settings;
+    },
+    isHandheld() {
+      return false;
+    },
+    localDeviceHint() {
+      return "如果连不上，用「复制提示词」，再把回复贴回来。";
+    },
+    localResultNote() {
+      return "辅星已写好。请核对可背句是不是原文里的话，改完再保存。现在还没有保存。";
+    },
+    promptForCopy() {
+      return "提示词";
+    },
+    parseLocalReply() {
+      return { draft: { core: "已经写好。" }, via: "json" };
+    },
+    callLocalModel() {
+      return new Promise((resolve) => {
+        setTimeout(() => resolve({ draft: { core: "已经写好。" }, via: "json" }), 1300);
+      });
+    },
+  });
+  const boot = await loadBoot();
+  try {
+    await openChoices(boot);
+    document.querySelector("#local-appreciate").click();
+    await delay(180);
+    const wait = document.querySelector("#local-appreciate-wait");
+    assert.match(wait.textContent, /已开始请辅星撰写/);
+    assert.match(wait.textContent, /没有固定时长/);
+    assert.match(wait.textContent, /已等待不到 1 秒/);
+    assert.equal(wait.textContent.includes("%"), false);
+    assert.equal(document.querySelector("#local-settings").hidden, false);
+    const first = document.querySelector(".appreciate-wait-elapsed-text").textContent;
+    const next = await waitForTextChange(
+      () => document.querySelector(".appreciate-wait-elapsed-text")?.textContent || "",
+      first,
+    );
+    assert.match(next, /已等待 1 秒/);
+    await delay(500);
+    assert.equal(document.querySelector("#local-appreciate-wait"), null);
+    assert.match(document.querySelector("[name=core]").value, /已经写好/);
+    assert.equal(document.querySelector("#local-appreciate").textContent, "辅星");
+  } finally {
+    restoreEnvironment();
+  }
+});
+
+test("北辰's composer wait names the write-back and then the real timeout", async () => {
+  installEnvironment();
+  installFetch();
+  const boot = await loadBoot();
+  try {
+    ui.appreciate = "job";
+    ui.jobWaits = 500;
+    globalThis.SHIWEN_BEICHEN_POLL_MS = 40;
+    globalThis.SHIWEN_BEICHEN_TIMEOUT_MS = 1700;
+    await openChoices(boot);
+    document.querySelector("#grok-appreciate").click();
+    await delay(200);
+    const wait = document.querySelector("#appreciate-wait");
+    assert.match(wait.textContent, /已通知北辰开始撰写/);
+    assert.match(wait.textContent, /正在等待回传/);
+    assert.match(wait.textContent, /2 到 5 分钟/);
+    assert.match(wait.textContent, /最多等待约 6 分钟/);
+    assert.match(wait.textContent, /已等待不到 1 秒/);
+    assert.match(document.querySelector(".appreciate-wait-observed").textContent, /仍显示为等待/);
+    assert.equal(wait.textContent.includes("%"), false);
+    const first = document.querySelector(".appreciate-wait-elapsed-text").textContent;
+    const next = await waitForTextChange(
+      () => document.querySelector(".appreciate-wait-elapsed-text")?.textContent || "",
+      first,
+    );
+    assert.match(next, /已等待 1 秒/);
+    await delay(1200);
+    const status = document.querySelector("#appreciate-status").textContent;
+    assert.match(status, /尚未收到回传/);
+    assert.match(status, /稍后才写回/);
+    assert.match(status, /已等待/);
+    assert.equal(document.querySelector("#appreciate-wait"), null);
+    assert.equal(document.querySelector("#grok-appreciate").textContent, "北辰");
+  } finally {
+    restoreEnvironment();
+  }
+});
+
+test("the owner library shows 北辰's duration before asking and while a saved job is writing", async () => {
+  installEnvironment();
+  installFetch();
+  const boot = await loadBoot();
+  try {
+    const incomplete = { ...completeEntry, id: entryId, core: "", deep: { ...completeEntry.deep, split: "" } };
+    ui.entries = [incomplete];
+    ui.appreciate = "job";
+    setPageUrl(`?id=${ownerId}&e=${entryId}`);
+    await boot();
+    await flush();
+    assert.equal(document.querySelector("#owner-beichen").textContent, "请北辰撰写");
+    assert.equal(document.querySelector("#owner-beichen-duration").textContent, BEICHEN_OWNER_HINT);
+    assert.equal(document.querySelector("#owner-beichen-wait"), null);
+
+    const startedAt = Date.now() - 65000;
+    localStorage.setItem(
+      "shiwen.owner.catalog.v1",
+      JSON.stringify({ [entryId]: { autoStarted: true, jobId, error: "", pendingDraft: null, startedAt } }),
+    );
+    ui.jobWaits = 80;
+    globalThis.SHIWEN_BEICHEN_POLL_MS = 40;
+    globalThis.SHIWEN_BEICHEN_TIMEOUT_MS = 1800;
+    await boot();
+    const waiting = document.querySelector("#owner-beichen-wait");
+    assert.match(waiting.textContent, /已通知北辰开始撰写/);
+    assert.match(waiting.textContent, /正在等待回传/);
+    assert.match(waiting.textContent, /2 到 5 分钟/);
+    assert.match(waiting.textContent, /6 分钟/);
+    assert.match(waiting.textContent, /已等待 1 分/);
+    assert.match(waiting.textContent, /确认之前不会进入公开目录/);
+    assert.equal(document.querySelector("#owner-beichen"), null);
+    const first = document.querySelector(".appreciate-wait-elapsed-text").textContent;
+    const moved = await waitForTextChange(
+      () => document.querySelector(".appreciate-wait-elapsed-text")?.textContent || "",
+      first,
+    );
+    assert.match(moved, /已等待 1 分/);
+    await delay(1200);
+    assert.equal(document.querySelector("#owner-beichen-wait"), null);
+    const reported = document.querySelector("#owner-catalog-status").textContent;
+    assert.match(reported, /尚未收到回传/);
+    assert.match(reported, /稍后才写回/);
+    assert.match(reported, /已等待 1 分/);
+    assert.equal(document.querySelector("#owner-beichen-duration").textContent, BEICHEN_OWNER_HINT);
   } finally {
     restoreEnvironment();
   }

@@ -4,19 +4,29 @@ import { preparedFetched, preparedUpload } from "./files.js";
 import { applyAppreciation, emptyDraft, headingArrangement, textToDraft } from "./fields.js";
 import {
   appreciationComplete,
+  appreciationWaitCopy,
+  APPRECIATE_UNSAVED,
   beichenPollInterval,
   beichenSourceText,
   beichenStartBlock,
+  beichenTimeoutMs,
+  BEICHEN_CHOICE_HINT,
   BEICHEN_FAILED,
   BEICHEN_NO_JOB,
+  BEICHEN_OWNER_HINT,
+  BEICHEN_OWNER_PENDING,
+  BEICHEN_STILL_WAITING,
   buildPublishBundle,
+  FUXING_CHOICE_HINT,
   isOwnerLibrary,
   pollBeichenJob,
   previousCatalogItem,
   publicEssayFile,
   publishRequestPayload,
+  QIMING_CHOICE_HINT,
   readOwnerCatalogState,
   shouldAutoStartBeichen,
+  waitedLabel,
   writeOwnerCatalogEntry,
 } from "./owner-catalog.js";
 import { essayReturnPath, essayTransferTarget } from "./transfer.js";
@@ -246,6 +256,84 @@ function area(name, value = "", rows = 4) {
 function setBusy(button, busy, label) {
   button.disabled = busy;
   if (label) button.textContent = label;
+}
+
+let appreciateWaitTimer = 0;
+
+function stopAppreciateWait() {
+  if (!appreciateWaitTimer) return;
+  clearInterval(appreciateWaitTimer);
+  appreciateWaitTimer = 0;
+}
+
+function waitOrigin(value) {
+  const started = Number(value);
+  if (!Number.isFinite(started) || started <= 0) return Date.now();
+  return started;
+}
+
+function mountAppreciateWait(host, { id, summary, usual, extra, startedAt }) {
+  stopAppreciateWait();
+  const box = el("div", { class: "appreciate-wait", id, "aria-busy": "true" });
+  const summaryNode = el("p", { class: "appreciate-wait-summary", role: "status", text: summary });
+  const usualNode = el("p", { class: "hint appreciate-wait-usual", text: usual });
+  const elapsedText = el("span", { class: "appreciate-wait-elapsed-text" });
+  const elapsedNode = el("p", { class: "appreciate-wait-elapsed" }, [
+    el("span", { class: "appreciate-wait-mark", "aria-hidden": "true" }),
+    elapsedText,
+  ]);
+  const observedNode = el("p", { class: "hint appreciate-wait-observed", role: "status", hidden: true });
+  const extraNode = extra ? el("p", { class: "hint appreciate-wait-extra", text: extra }) : null;
+  box.append(summaryNode, usualNode, elapsedNode);
+  if (extraNode) box.append(extraNode);
+  box.append(observedNode);
+  const origin = waitOrigin(startedAt);
+  const tick = () => {
+    elapsedText.textContent = `${waitedLabel(Date.now() - origin)}。`;
+  };
+  tick();
+  appreciateWaitTimer = setInterval(tick, 1000);
+  if (typeof appreciateWaitTimer.unref === "function") appreciateWaitTimer.unref();
+  host.replaceChildren(box);
+  return {
+    startedAt: origin,
+    setSummary(text) {
+      summaryNode.textContent = text;
+    },
+    setObserved(text) {
+      const next = String(text || "");
+      if (!next) {
+        observedNode.hidden = true;
+        observedNode.textContent = "";
+        return;
+      }
+      if (!observedNode.hidden && observedNode.textContent === next) return;
+      observedNode.hidden = false;
+      observedNode.textContent = next;
+    },
+  };
+}
+
+function showEngineWait(host, id, engine, phase, extra, startedAt) {
+  const copy = appreciationWaitCopy(engine, phase);
+  return mountAppreciateWait(host, {
+    id,
+    summary: copy.summary,
+    usual: copy.usual,
+    extra,
+    startedAt,
+  });
+}
+
+function beichenPollOptions(onStatus, startedAt) {
+  const options = {
+    intervalMs: beichenPollInterval(),
+    timeoutMs: beichenTimeoutMs(),
+    onStatus,
+  };
+  const origin = Number(startedAt);
+  if (Number.isFinite(origin) && origin > 0) options.startedAt = origin;
+  return options;
 }
 
 function entryActionBar(saveLabel, cancelHref) {
@@ -880,7 +968,8 @@ async function renderEditor(main, page, token, existing) {
         autoButton,
         el("p", {
           class: "hint",
-          text: "由本站自带的模型撰写。速度较快，深度略逊于北辰。",
+          id: "qiming-choice-hint",
+          text: QIMING_CHOICE_HINT,
         }),
       ]),
       el("div", { class: "ai-choice" }, [
@@ -892,7 +981,7 @@ async function renderEditor(main, page, token, existing) {
         el("p", {
           class: "hint",
           id: "local-choice-hint",
-          text: "用你自己的 AI 写赏析。",
+          text: FUXING_CHOICE_HINT,
         }),
       ]),
     ]),
@@ -925,7 +1014,7 @@ async function renderEditor(main, page, token, existing) {
     el("div", { class: "actions" }, [manualButton]),
     readyStatus,
   ]);
-  const grokConnectedHint = "由「文章视频分析」撰写。赏析更为深入，完成较慢，将使用管理员的 Grok Bot 额度。";
+  const grokConnectedHint = BEICHEN_CHOICE_HINT;
   api.health().then((data) => {
     if (data && data.grok) {
       grokButton.disabled = false;
@@ -1013,15 +1102,19 @@ async function renderEditor(main, page, token, existing) {
     }
     const settings = currentLocalSettings();
     setChoiceBusy(true);
-    setBusy(localButton, true, "正在连接辅星…");
+    setBusy(localButton, true, "正在请辅星撰写…");
+    showEngineWait(localStatus, "local-appreciate-wait", "local", "started", APPRECIATE_UNSAVED);
     try {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
       const parsed = await localAi.callLocalModel(settings, article.text, titleHint, localContext());
       showAppreciation(parsed.draft, localAi.localResultNote(parsed.via));
+      localStatus.replaceChildren();
     } catch (error) {
-      localStatus.append(message(error.message || "辅星没有写完。仍可复制提示词，或按小标题整理。"));
+      stopAppreciateWait();
+      localStatus.replaceChildren(message(error.message || "辅星没有写完。仍可复制提示词，或按小标题整理。"));
       if (error.kind === "connect") localReply.focus();
     } finally {
+      stopAppreciateWait();
       setBusy(localButton, false, "辅星");
       setChoiceBusy(false);
     }
@@ -1058,7 +1151,8 @@ async function runAuto() {
       return;
     }
     setChoiceBusy(true);
-    setBusy(autoButton, true, "正在赏析…");
+    setBusy(autoButton, true, "正在请启明撰写…");
+    showEngineWait(readyStatus, "appreciate-wait", "workers", "started", APPRECIATE_UNSAVED);
     try {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
       const result = await api.appreciate(page.id, token, article.text, titleHint, "workers");
@@ -1066,16 +1160,19 @@ async function runAuto() {
         throw new Error("启明未能完成。请再试一次，或改为按小标题整理。");
       }
       showAppreciation(result.draft, "启明已撰写完成。请修改并核对可背句是否出自原文，然后再保存。当前尚未保存。");
+      readyStatus.replaceChildren();
     } catch (error) {
-      readyStatus.append(message(error.message || "启明未能完成。仍可按小标题整理。"));
+      stopAppreciateWait();
+      readyStatus.replaceChildren(message(error.message || "启明未能完成。仍可按小标题整理。"));
     } finally {
+      stopAppreciateWait();
       setBusy(autoButton, false, "启明");
       setChoiceBusy(false);
     }
   }
 
-  async function pollGrok(jobId) {
-    return pollBeichenJob(() => api.appreciateJob(page.id, token, jobId), { intervalMs: beichenPollInterval() });
+  async function pollGrok(jobId, onStatus, startedAt) {
+    return pollBeichenJob(() => api.appreciateJob(page.id, token, jobId), beichenPollOptions(onStatus, startedAt));
   }
 
   async function runGrok() {
@@ -1088,16 +1185,22 @@ async function runAuto() {
     }
     setChoiceBusy(true);
     setBusy(grokButton, true, "正在等待北辰…");
-    readyStatus.append(message("已提交给北辰，须待撰写完成并回传到本页。当前尚未保存。", "ok"));
+    const wait = showEngineWait(readyStatus, "appreciate-wait", "grok", "starting", APPRECIATE_UNSAVED);
     try {
       const titleHint = article.extras.replaceTitle ? "" : article.extras.title || "";
       const started = await api.appreciate(page.id, token, article.text, titleHint, "grok");
       if (!started.jobId) throw new Error(BEICHEN_NO_JOB);
-      const draft = await pollGrok(started.jobId);
+      wait.setSummary(appreciationWaitCopy("grok", "accepted").summary);
+      const draft = await pollGrok(started.jobId, (info) => {
+        if (info.status === "waiting") wait.setObserved(BEICHEN_STILL_WAITING);
+      }, wait.startedAt);
       showAppreciation(draft, "北辰已回传。请修改并核对可背句是否出自原文，然后再保存。当前尚未保存。");
+      readyStatus.replaceChildren();
     } catch (error) {
-      readyStatus.append(message(error.message || `${BEICHEN_FAILED}可改用启明，或按小标题整理。`));
+      stopAppreciateWait();
+      readyStatus.replaceChildren(message(error.message || `${BEICHEN_FAILED}可改用启明，或按小标题整理。`));
     } finally {
+      stopAppreciateWait();
       setBusy(grokButton, false, "北辰");
       setChoiceBusy(false);
     }
@@ -1342,11 +1445,18 @@ async function runAuto() {
 
 let ownerWatch = 0;
 
-async function startOwnerBeichen(page, token, entry) {
+async function startOwnerBeichen(page, token, entry, startedAt = 0) {
   const block = beichenStartBlock(entry);
   if (block) {
-    return writeOwnerCatalogEntry(localStorage, entry.id, { autoStarted: true, jobId: "", error: block, pendingDraft: null });
+    return writeOwnerCatalogEntry(localStorage, entry.id, {
+      autoStarted: true,
+      jobId: "",
+      error: block,
+      pendingDraft: null,
+      startedAt: 0,
+    });
   }
+  const origin = startedAt || Date.now();
   try {
     const started = await api.appreciate(page.id, token, beichenSourceText(entry), entry.title || "", "grok");
     if (!started || !started.jobId) throw new Error(BEICHEN_NO_JOB);
@@ -1355,10 +1465,17 @@ async function startOwnerBeichen(page, token, entry) {
       jobId: started.jobId,
       error: "",
       pendingDraft: null,
+      startedAt: origin,
     });
   } catch (error) {
     const message = error.message || `${BEICHEN_FAILED}可改用启明，或按小标题整理。`;
-    return writeOwnerCatalogEntry(localStorage, entry.id, { autoStarted: true, jobId: "", error: message, pendingDraft: null });
+    return writeOwnerCatalogEntry(localStorage, entry.id, {
+      autoStarted: true,
+      jobId: "",
+      error: message,
+      pendingDraft: null,
+      startedAt: 0,
+    });
   }
 }
 
@@ -1385,16 +1502,27 @@ function mountOwnerCatalog(page, entry, token) {
     result,
   ]);
 
+  let ownerWaitView = null;
+
   function paint() {
+    ownerWaitView = null;
+    stopAppreciateWait();
     const state = ownerEntryState(entry.id);
     const complete = appreciationComplete(entry);
     status.replaceChildren();
     actions.replaceChildren();
-    if (state.error) status.append(message(state.error));
     if (state.jobId) {
-      status.append(message("已通知北辰开始撰写。这只表示已经开始，尚未完成。写完后填入本则，供你核对。确认之前不会进入公开目录。", "ok", false));
+      const copy = appreciationWaitCopy("grok", "accepted");
+      ownerWaitView = mountAppreciateWait(status, {
+        id: "owner-beichen-wait",
+        summary: copy.summary,
+        usual: copy.usual,
+        extra: BEICHEN_OWNER_PENDING,
+        startedAt: waitOrigin(state.startedAt),
+      });
       return;
     }
+    if (state.error) status.append(message(state.error));
     if (state.pendingDraft && complete) {
       status.append(message("北辰已写好。本则已有完整赏析，没有替换。", "ok", false));
       const keep = el("button", { type: "button", class: "btn btn-quiet", id: "keep-appreciation", text: "保留现有赏析" });
@@ -1432,12 +1560,15 @@ function mountOwnerCatalog(page, entry, token) {
     const ask = el("button", { type: "button", class: "btn btn-quiet", id: "owner-beichen", text: "请北辰撰写" });
     ask.addEventListener("click", () => askBeichen(complete));
     actions.append(ask);
+    status.append(el("p", { class: "hint", id: "owner-beichen-duration", text: BEICHEN_OWNER_HINT }));
   }
 
   async function askBeichen(complete) {
     if (complete && !window.confirm("本则已有完整赏析。改用北辰会替换这些栏目，正文不会改。确定继续吗？")) return;
     for (const button of actions.querySelectorAll("button")) button.disabled = true;
-    const state = await startOwnerBeichen(page, token, entry);
+    const startedAt = Date.now();
+    ownerWaitView = showEngineWait(status, "owner-beichen-wait", "grok", "starting", BEICHEN_OWNER_PENDING, startedAt);
+    const state = await startOwnerBeichen(page, token, entry, startedAt);
     if (watch !== ownerWatch) return;
     paint();
     if (state.jobId) followOwnerJob(watch, state.jobId);
@@ -1448,7 +1579,7 @@ function mountOwnerCatalog(page, entry, token) {
       const fresh = await api.getPage(page.id, token);
       const current = (fresh.page.entries || []).find((item) => item.id === entry.id) || entry;
       if (!force && appreciationComplete(current)) {
-        writeOwnerCatalogEntry(localStorage, entry.id, { jobId: "", error: "", pendingDraft: draft });
+        writeOwnerCatalogEntry(localStorage, entry.id, { jobId: "", error: "", pendingDraft: draft, startedAt: 0 });
         if (watch === ownerWatch) {
           paint();
           location.href = pageHref(page.id, entry.id);
@@ -1460,13 +1591,14 @@ function mountOwnerCatalog(page, entry, token) {
         draft,
       );
       await api.updateEntry(page.id, token, entry.id, next);
-      writeOwnerCatalogEntry(localStorage, entry.id, { jobId: "", error: "", pendingDraft: null, autoStarted: true });
+      writeOwnerCatalogEntry(localStorage, entry.id, { jobId: "", error: "", pendingDraft: null, autoStarted: true, startedAt: 0 });
       if (watch === ownerWatch) location.href = pageHref(page.id, entry.id);
     } catch (error) {
       writeOwnerCatalogEntry(localStorage, entry.id, {
         jobId: "",
         error: error.message || `${BEICHEN_FAILED}可改用启明，或按小标题整理。`,
         pendingDraft: draft,
+        startedAt: 0,
       });
       if (watch === ownerWatch) paint();
     }
@@ -1474,9 +1606,13 @@ function mountOwnerCatalog(page, entry, token) {
 
   async function followOwnerJob(currentWatch, jobId) {
     try {
-      const draft = await pollBeichenJob(() => api.appreciateJob(page.id, token, jobId), {
-        intervalMs: beichenPollInterval(),
-      });
+      const draft = await pollBeichenJob(
+        () => api.appreciateJob(page.id, token, jobId),
+        beichenPollOptions((info) => {
+          if (currentWatch !== ownerWatch) return;
+          if (info.status === "waiting" && ownerWaitView) ownerWaitView.setObserved(BEICHEN_STILL_WAITING);
+        }, ownerWaitView && ownerWaitView.startedAt),
+      );
       if (currentWatch !== ownerWatch) return;
       await applyOwnerDraft(draft, { force: false });
     } catch (error) {
@@ -1484,6 +1620,7 @@ function mountOwnerCatalog(page, entry, token) {
       writeOwnerCatalogEntry(localStorage, entry.id, {
         jobId: "",
         error: error.message || `${BEICHEN_FAILED}可改用启明，或按小标题整理。`,
+        startedAt: 0,
       });
       paint();
     }
@@ -1688,6 +1825,7 @@ function showBootError(main) {
 }
 
 export async function boot() {
+  stopAppreciateWait();
   const main = document.getElementById("main");
   try {
     migrateLegacyLibraries();
