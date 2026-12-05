@@ -190,7 +190,8 @@ test("duration labels stay approximate and the timeout names the elapsed wait", 
   assert.equal(waitedLabel(6 * 60 * 1000), "已等待 6 分钟");
   assert.match(QIMING_USUAL, /大约一两分钟内/);
   assert.equal(QIMING_USUAL.includes("秒"), false);
-  assert.match(QIMING_CHOICE_HINT, /通常比北辰快/);
+  assert.equal(QIMING_CHOICE_HINT.includes("通常比北辰快"), false);
+  assert.match(QIMING_CHOICE_HINT, /通常大约一两分钟内/);
   assert.match(BEICHEN_USUAL, /2 到 5 分钟/);
   assert.equal(BEICHEN_WAIT_CAP_MS, 8 * 60 * 1000);
   assert.equal(BEICHEN_LONG_WAIT_CAP_MS, 10 * 60 * 1000);
