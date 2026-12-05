@@ -1166,6 +1166,109 @@ footer.site-foot a { color: var(--muted); }
   .personal .pager .btn { min-height: 44px; }
 }
 
+/* 思想拓展库专属卡片、校订补记、参考成文折叠面板与参考表格 */
+.sixiang-meta {
+  margin: 0 0 0.55rem;
+}
+
+.sixiang-question {
+  background: linear-gradient(135deg, rgba(0, 113, 227, 0.085), rgba(90, 200, 250, 0.055));
+  border: 1px solid rgba(0, 113, 227, 0.24);
+  border-radius: var(--radius-lg);
+  padding: 1.15rem 1.35rem;
+  margin: 1.65rem 0;
+  box-shadow: var(--shadow);
+}
+.sixiang-question h2 {
+  margin: 0 0 0.45rem;
+  font-size: 1.18rem;
+  color: var(--accent);
+}
+.sixiang-question p {
+  margin: 0;
+  font-weight: 500;
+}
+
+.revision-note {
+  background: var(--meta-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.2rem;
+  margin: 1.35rem 0;
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+.revision-note h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.sample-essay {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 0.25rem 1.3rem;
+  margin: 1.5rem 0;
+}
+.sample-essay > summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0.7rem 0;
+  font-weight: 600;
+  color: var(--accent);
+  list-style-position: inside;
+}
+.sample-essay > summary:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+.sample-essay-body {
+  padding: 0.45rem 0 0.95rem;
+  border-top: 1px solid var(--line);
+}
+.sample-essay-body .hint {
+  color: var(--faint);
+  font-size: 0.88rem;
+}
+
+.ref-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 0.75rem 0 1.45rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+}
+.ref-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  min-width: 560px;
+}
+.ref-table th,
+.ref-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.72rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+.ref-table th {
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--meta-bg);
+  white-space: nowrap;
+}
+.ref-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
 /* Apple 弹簧流体微动效：零延迟按下响应 + 细指针悬停抬升与微光边框 */
 .site-nav ul a {
   transition:
@@ -1508,6 +1611,18 @@ html[data-theme="dark"] button:focus-visible {
   outline-color: #64d2ff;
 }
 
+html[data-theme="dark"] .sixiang-question {
+  background: linear-gradient(135deg, rgba(41, 151, 255, 0.16), rgba(100, 210, 255, 0.08));
+  border-color: rgba(41, 151, 255, 0.34);
+}
+html[data-theme="dark"] .revision-note {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--line);
+}
+html[data-theme="dark"] .ref-table th {
+  background: rgba(255, 255, 255, 0.06);
+}
+
 /* 打印样式：永远保持干净黑白纸面 */
 @media print {
   html, html[data-theme="dark"] {
@@ -1536,7 +1651,7 @@ html[data-theme="dark"] button:focus-visible {
     -webkit-text-fill-color: #1d1d1f !important;
     color: #1d1d1f !important;
   }
-  body, .wrap, .issue, .personal .panel, .source-box, .notice, .hedu-box, .deep, .library-intro,
+  body, .wrap, .issue, .personal .panel, .source-box, .notice, .hedu-box, .deep, .library-intro, .sixiang-question, .revision-note, .sample-essay, .ref-table-wrap,
   html[data-theme="dark"] body,
   html[data-theme="dark"] .notice,
   html[data-theme="dark"] .source-box,
