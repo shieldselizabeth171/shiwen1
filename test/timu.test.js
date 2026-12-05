@@ -16,6 +16,7 @@ import {
   textMatches,
   writingNotes,
 } from "../js/timu.js";
+import { QUANGUO_EMPTY, QUANGUO_QUESTIONS, quanguoHeading, quanguoMatchedCount } from "../js/quanguo.js";
 
 const root = new URL("../", import.meta.url);
 
@@ -88,12 +89,12 @@ test("the question page is the inverted catalog and nothing else", () => {
   const questions = buildQuestionIndex(essayItems());
   const pages = heduPages();
   const { document } = parseHTML(read("timu.html"));
-  const cards = [...document.querySelectorAll(".timu-group .issue")];
+  const cards = [...document.querySelectorAll(".timu-group .issue")].filter((card) => card.dataset.district !== "quanguo");
   assert.equal(questions.length, 11);
   assert.equal(cards.length, 11);
   assert.deepEqual(
     [...document.querySelectorAll(".timu-group > h2")].map((heading) => heading.textContent),
-    ["北京卷", "西城", "海淀", "朝阳"],
+    ["北京卷", "西城", "海淀", "朝阳", "全国卷"],
   );
   for (let index = 0; index < questions.length; index += 1) {
     const question = questions[index];
@@ -123,8 +124,7 @@ test("the question page is the inverted catalog and nothing else", () => {
   assert.equal(page.includes("读书分年日程"), false);
   assert.equal(page.includes("既不是人去单向适应机器"), false);
   assert.equal(page.includes("p.html?id"), false);
-  assert.equal(page.includes("本站暂时没有"), false);
-  assert.match(page, /共 11 道题，来自 26 则赏析。/);
+  assert.match(page, /北京地区 11 道题，来自 26 则赏析。/);
 });
 
 test("only a 同题共读 page that names the question contributes a note", () => {
@@ -155,7 +155,7 @@ test("search and district or year filters use the words already on the page", ()
 
   let result = applyTimuFilter(root, { query: "降噪" });
   assert.equal(result.shown, 1);
-  assert.equal(result.total, 11);
+  assert.equal(result.total, 26);
   assert.equal(visible()[0].querySelectorAll("ol a").length, 4);
   assert.equal(root.querySelector('.timu-group[data-district="beijing"]').hasAttribute("hidden"), true);
   assert.equal(root.querySelector('.timu-group[data-district="haidian"]').hasAttribute("hidden"), false);
@@ -175,18 +175,19 @@ test("search and district or year filters use the words already on the page", ()
   result = applyTimuFilter(root, { district: "xicheng", query: "用功" });
   assert.equal(result.shown, 1);
   result = applyTimuFilter(root, { year: "2022" });
-  assert.equal(result.shown, 1);
-  assert.match(visible()[0].textContent, /学习今说/);
+  assert.equal(result.shown, 5);
+  assert.equal(visible().some((card) => /学习今说/.test(card.textContent)), true);
+  assert.equal(visible().filter((card) => card.dataset.district === "quanguo").length, 4);
 
   result = applyTimuFilter(root, {});
-  assert.equal(result.shown, 11);
+  assert.equal(result.shown, 26);
   assert.equal(root.querySelector("#timu-empty").hasAttribute("hidden"), true);
   assert.equal([...root.querySelectorAll(".timu-group")].every((group) => !group.hasAttribute("hidden")), true);
 
   const years = [...document.querySelectorAll("button[data-year]")].map((button) => button.dataset.year);
   assert.deepEqual(years, ["all", "2026", "2025", "2024", "2023", "2022"]);
   const districts = [...document.querySelectorAll("button[data-district]")].map((button) => button.textContent);
-  assert.deepEqual(districts, ["全部", "北京卷", "东城", "西城", "海淀", "朝阳"]);
+  assert.deepEqual(districts, ["全部", "北京卷", "东城", "西城", "海淀", "朝阳", "全国卷"]);
   assert.equal(document.querySelector("button[data-year='2019']"), null);
 });
 
@@ -214,10 +215,113 @@ test("the finder reads the search box and the filter buttons in the browser", ()
   document.querySelector('button[data-year="2026"]').click();
   input.value = "";
   finder.paint();
-  assert.match(status.textContent, /显示出 4 道题/);
+  assert.match(status.textContent, /显示出 6 道题/);
   document.querySelector('button[data-year="all"]').click();
-  assert.equal(status.textContent, "共 11 道题，来自 26 则赏析。");
+  assert.equal(status.textContent, "北京地区 11 道题，来自 26 则赏析。全国卷另有 15 道，目前 1 道对上了材料，其余暂时还没有对口的则。");
   assert.equal(/\bfetch\b|XMLHttpRequest/.test(read("js/timu.js")), false);
+});
+
+test("national questions are a checked catalog and stay separate from the Beijing index", () => {
+  assert.equal(QUANGUO_QUESTIONS.length, 15);
+  assert.equal(quanguoMatchedCount(), 1);
+  assert.deepEqual(
+    QUANGUO_QUESTIONS.map((question) => question.year),
+    ["2026", "2026", "2025", "2025", "2024", "2024", "2024", "2023", "2023", "2023", "2023", "2022", "2022", "2022", "2022"],
+  );
+  const titles = QUANGUO_QUESTIONS.map((question) => question.title);
+  assert.equal(new Set(titles).size, titles.length);
+  for (const question of QUANGUO_QUESTIONS) {
+    assert.match(question.paper, /全国|新课标|新高考/);
+    assert.equal(/天津|上海|浙江|北京/.test(question.paper), false);
+    assert.match(question.sourceHref, /^https?:\/\/(www\.)?(chinanews\.com\.cn|news\.cn|edu\.people\.com\.cn|jyb\.cn)\//);
+  }
+  assert.equal(QUANGUO_QUESTIONS.some((question) => question.year === "2021" || question.year === "2020"), false);
+
+  const { document } = parseHTML(read("timu.html"));
+  const root = document.querySelector("#timu-app");
+  const cards = [...document.querySelectorAll('.timu-group[data-district="quanguo"] .issue')];
+  assert.equal(cards.length, 15);
+  for (let index = 0; index < QUANGUO_QUESTIONS.length; index += 1) {
+    const question = QUANGUO_QUESTIONS[index];
+    const card = cards[index];
+    assert.equal(card.querySelector("h3").textContent, quanguoHeading(question));
+    assert.equal(card.dataset.year, question.year);
+    assert.equal(card.dataset.district, "quanguo");
+    const note = card.querySelector(".timu-note");
+    assert.equal(note ? note.textContent : "", question.note);
+    const essays = [...card.querySelectorAll("ol a")].map((link) => ({
+      href: link.getAttribute("href"),
+      title: link.textContent,
+    }));
+    assert.deepEqual(essays, question.essays);
+    const desc = card.querySelector(".issue-desc").textContent;
+    if (question.essays.length) {
+      assert.equal(desc, `对上 ${question.essays.length} 则。`);
+      assert.equal(desc.includes(QUANGUO_EMPTY), false);
+    } else {
+      assert.equal(desc, QUANGUO_EMPTY);
+      assert.equal(card.querySelector("ol"), null);
+    }
+    const source = card.querySelector(".timu-source a");
+    assert.equal(source.getAttribute("href"), question.sourceHref);
+    assert.equal(source.textContent, `来源（${question.sourceName}）`);
+    assert.equal(card.querySelector('a[href^="hedu/"]'), null);
+  }
+
+  const matched = QUANGUO_QUESTIONS.find((question) => question.essays.length);
+  assert.equal(quanguoHeading(matched), "2023 年全国甲卷《人·技术·时间》");
+  assert.deepEqual(matched.essays.map((essay) => essay.href), ["essays/fangbian-pibei.html"]);
+  const duikou = extractDuikouText(read("essays/fangbian-pibei.html"));
+  assert.match(duikou, /对口海淀 2026 年 1 月期末《今说「事宽则圆」》/);
+  assert.equal(/全国|新课标|新高考/.test(duikou), false);
+
+  for (const item of essayItems()) {
+    assert.equal(/新课标|新高考|全国[甲乙一二ⅠⅡI卷]/.test(item.duikouText), false, item.href);
+  }
+  for (const page of heduPages()) {
+    assert.equal(/新课标|新高考|全国[甲乙一二ⅠⅡI卷]|青年新语|民族魂/.test(page.html), false, page.href);
+  }
+
+  const visible = () => [...root.querySelectorAll(".timu-group .issue")].filter((card) => !card.hasAttribute("hidden"));
+  let result = applyTimuFilter(root, { district: "quanguo" });
+  assert.equal(result.shown, 15);
+  assert.equal(visible().every((card) => card.dataset.district === "quanguo"), true);
+  assert.equal(root.querySelector("#timu-empty").hasAttribute("hidden"), true);
+
+  result = applyTimuFilter(root, { district: "quanguo", year: "2024" });
+  assert.equal(result.shown, 3);
+  assert.deepEqual(visible().map((card) => card.querySelector("h3").textContent), [
+    "2024 年全国甲卷《真正的相遇》",
+    "2024 年新课标Ⅰ卷《答案与问题》",
+    "2024 年新课标Ⅱ卷《抵达未知之境》",
+  ]);
+
+  result = applyTimuFilter(root, { query: "青年新语" });
+  assert.equal(result.shown, 1);
+  result = applyTimuFilter(root, { query: "全国I卷" });
+  assert.equal(result.shown >= 1, true);
+  result = applyTimuFilter(root, { query: "时间的仆人" });
+  assert.equal(result.shown, 1);
+  assert.equal(visible()[0].querySelector("ol a").getAttribute("href"), "essays/fangbian-pibei.html");
+  assert.equal(root.querySelector("#timu-empty").hasAttribute("hidden"), true);
+
+  result = applyTimuFilter(root, { query: "民族魂" });
+  assert.equal(result.shown, 1);
+  assert.equal(visible()[0].querySelector(".issue-desc").textContent, QUANGUO_EMPTY);
+  assert.equal(root.querySelector("#timu-empty").hasAttribute("hidden"), true);
+  assert.equal(root.querySelector("#timu-empty").textContent, "没有符合的题。");
+
+  result = applyTimuFilter(root, { district: "dongcheng" });
+  assert.equal(result.shown, 0);
+  assert.equal(root.querySelector("#timu-empty").hasAttribute("hidden"), false);
+
+  result = applyTimuFilter(root, { year: "2026" });
+  assert.equal(result.shown, 6);
+  assert.equal(visible().filter((card) => card.dataset.district !== "quanguo").length, 4);
+
+  const beijing = applyTimuFilter(root, { district: "beijing" });
+  assert.equal(beijing.shown, 5);
+  assert.equal(visible().some((card) => card.dataset.district === "quanguo"), false);
 });
 
 test("every page nav offers 按题找 beside 目录 and 关于", () => {
@@ -250,5 +354,6 @@ test("every page nav offers 按题找 beside 目录 and 关于", () => {
   assert.match(near, /拿到题目时，可以先到<a href="timu\.html">按题找材料<\/a>，看已经对上哪些则。/);
   assert.match(index, /<span class="date">2026-12-02<\/span> 据原文重读修订/);
   assert.match(read("README.md"), /32\. 2026-12-05（北京时间），增加「按题找材料」/);
+  assert.match(read("README.md"), /33\. 2026-12-05（北京时间），「按题找材料」增加 2022–2026 年/);
   assert.equal(read("timu.html").includes("aria-current=\"page\">按题找"), true);
 });

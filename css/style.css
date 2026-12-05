@@ -354,6 +354,17 @@ hr {
 }
 .timu-group > h2 { margin: 1.35rem 0 0.65rem; }
 .timu-empty { color: var(--muted); margin: 0.4rem 0 1rem; }
+.timu-note {
+  margin: 0.1rem 0 0.55rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.timu-source {
+  margin: 0.55rem 0 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.timu-source a { text-decoration: underline; text-underline-offset: 0.18em; }
 .issue .together {
   margin: 0.15rem 0 0.1rem;
   color: var(--ink);
