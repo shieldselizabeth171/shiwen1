@@ -1,3 +1,37 @@
+# Shiwen Close-Reading Studio (时文细读站)
+
+A full-stack Chinese close-reading and argumentative writing platform for senior secondary students, pairing a static GitHub Pages frontend with Cloudflare Workers, D1 (SQLite), and multi-tier AI analysis.
+
+- **Live Site:** <https://shieldselizabeth171.github.io/shiwen1/>
+- **Source Repository:** <https://github.com/shieldselizabeth171/shiwen1>
+- **Chinese Documentation:** [中文详细文档与更新记录](#时文细读站)
+
+## English Overview & Architecture
+
+### Problem & Product
+Standard high school essay preparation often relies on memorizing generic templates and recycled quotes. Shiwen Close-Reading Studio reframes recent editorials, interviews, and essays into structured critical reading notes and transferable exam prompts, and also lets students create private study libraries to import texts, run structured analysis, export documents locally, and share read-only links. The site was built from daily study needs and adopted by classmates for regular reading practice.
+
+### Key Engineering Highlights & Code Map
+- **Usable-Security Personal Library Auth** ([`worker/src/security.js`](worker/src/security.js), [`worker/schema.sql`](worker/schema.sql)): Replaced opaque external random keys with a 1-to-1 binding between a user-chosen library name and edit password (`page_passwords`), backed by `SHA-256` lookup (`passwordLookup`) and salted `AES-GCM` token wrapping (`wrapEditToken` / `unwrapEditToken`). Read-only share links expose no password or edit token, and URL fetching enforces constant-time token checks (`safeEqual`) and SSRF private-IP filtering (`isBlockedHost`, `assertPublicHttpUrl`).
+- **Three-Tier AI Analysis Pipeline** ([`worker/src/appreciate.js`](worker/src/appreciate.js), [`worker/src/beichen.js`](worker/src/beichen.js), [`worker/src/grok.js`](worker/src/grok.js), [`js/local-ai.js`](js/local-ai.js)):
+  1. **Qiming:** Cloudflare Workers AI (`@cf/zai-org/glm-4.7-flash`) invoked through server-side AI bindings with zero client-side key exposure.
+  2. **Beichen:** Direct OpenAI-compatible cloud LLM API (default Google AI Studio Gemini) with async Grok Bot webhook fallback and D1-persisted job polling and reload recovery (`appreciate_jobs`).
+  3. **Fuxing:** Browser-to-local OpenAI-compatible inference (Ollama or LM Studio) keeping user endpoints and keys strictly on-device.
+- **Anti-Hallucination Prompt Grounding & Structured Corpus** ([`worker/src/brief.js`](worker/src/brief.js), [`timu.html`](timu.html), [`sixiang.html`](sixiang.html)): Grounds automated analysis prompts in an inverted index of 26 Beijing and National Gaokao prompts (2019–2026), alongside 26 curated essay studies ([`essays/`](essays/)), 8 thematic comparative dossiers ([`hedu/`](hedu/)), and 25 extended reference texts ([`sixiang/`](sixiang/)).
+- **Multi-Format Ingestion & Local Document Export** ([`js/files.js`](js/files.js), [`js/ocr.js`](js/ocr.js), [`js/export-doc.js`](js/export-doc.js), [`js/docx.js`](js/docx.js)): Supports `.md`, `.txt`, `.pdf`, `.doc`, and `.docx` uploads, 5 MB Worker HTML text extraction with login-wall and stub rejection, in-browser Simplified Chinese OCR with manual review before saving, heuristic heading detection, and client-side PDF/Word export with CJK punctuation line-break protection.
+
+### Testing & Local Verification
+- **140 automated tests across 20 test suites** ([`test/`](test/)) using Node's built-in `node:test`, `linkedom`, and `puppeteer-core`, paired with manual cross-device QA across desktop, tablet split-screen, and mobile viewports.
+- Run tests and local API preview:
+
+```bash
+npm install
+npm test
+node server/local.mjs
+```
+
+---
+
 # 时文细读站
 
 高中语文时文赏析笔记的静态网站。面向高三议论文写作，把近年时评、访谈和通讯读成可迁移的思考材料。
