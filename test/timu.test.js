@@ -59,9 +59,9 @@ const NOTES = {
 
 test("each published essay names exactly one existing question", () => {
   const files = readdirSync(new URL("essays/", root)).filter((name) => name.endsWith(".html"));
-  assert.equal(files.length, 26);
+  assert.equal(files.length, 27);
   const items = essayItems();
-  assert.equal(items.length, 26);
+  assert.equal(items.length, 27);
   for (const item of items) {
     assert.equal(item.duikouText.length > 0, true, item.href);
     assert.equal(duikouMatches(item.duikouText).length, 1, item.href);
@@ -69,7 +69,7 @@ test("each published essay names exactly one existing question", () => {
   }
   const questions = buildQuestionIndex(items);
   const linked = questions.flatMap((question) => question.essays.map((essay) => essay.href.slice("essays/".length)));
-  assert.equal(linked.length, 26);
+  assert.equal(linked.length, 27);
   assert.deepEqual(new Set(linked), new Set(files));
   const lowered = questions.find((question) => normalizeTitle(question.title) === "说降噪");
   assert.equal(lowered.essays.length, 4);
@@ -90,8 +90,8 @@ test("the question page is the inverted catalog and nothing else", () => {
   const pages = heduPages();
   const { document } = parseHTML(read("timu.html"));
   const cards = [...document.querySelectorAll(".timu-group .issue")].filter((card) => card.dataset.district !== "quanguo");
-  assert.equal(questions.length, 11);
-  assert.equal(cards.length, 11);
+  assert.equal(questions.length, 12);
+  assert.equal(cards.length, 12);
   assert.deepEqual(
     [...document.querySelectorAll(".timu-group > h2")].map((heading) => heading.textContent),
     ["北京卷", "西城", "海淀", "朝阳", "全国卷"],
@@ -124,7 +124,7 @@ test("the question page is the inverted catalog and nothing else", () => {
   assert.equal(page.includes("读书分年日程"), false);
   assert.equal(page.includes("既不是人去单向适应机器"), false);
   assert.equal(page.includes("p.html?id"), false);
-  assert.match(page, /北京地区 11 道题，来自 26 则赏析。/);
+  assert.match(page, /北京地区 12 道题，来自 27 则赏析。/);
 });
 
 test("only a 同题共读 page that names the question contributes a note", () => {
@@ -155,7 +155,7 @@ test("search and district or year filters use the words already on the page", ()
 
   let result = applyTimuFilter(root, { query: "降噪" });
   assert.equal(result.shown, 1);
-  assert.equal(result.total, 26);
+  assert.equal(result.total, 27);
   assert.equal(visible()[0].querySelectorAll("ol a").length, 4);
   assert.equal(root.querySelector('.timu-group[data-district="beijing"]').hasAttribute("hidden"), true);
   assert.equal(root.querySelector('.timu-group[data-district="haidian"]').hasAttribute("hidden"), false);
@@ -180,7 +180,7 @@ test("search and district or year filters use the words already on the page", ()
   assert.equal(visible().filter((card) => card.dataset.district === "quanguo").length, 4);
 
   result = applyTimuFilter(root, {});
-  assert.equal(result.shown, 26);
+  assert.equal(result.shown, 27);
   assert.equal(root.querySelector("#timu-empty").hasAttribute("hidden"), true);
   assert.equal([...root.querySelectorAll(".timu-group")].every((group) => !group.hasAttribute("hidden")), true);
 
@@ -215,9 +215,9 @@ test("the finder reads the search box and the filter buttons in the browser", ()
   document.querySelector('button[data-year="2026"]').click();
   input.value = "";
   finder.paint();
-  assert.match(status.textContent, /显示出 6 道题/);
+  assert.match(status.textContent, /显示出 7 道题/);
   document.querySelector('button[data-year="all"]').click();
-  assert.equal(status.textContent, "北京地区 11 道题，来自 26 则赏析。全国卷另有 15 道，目前 1 道对上了材料，其余暂时还没有对口的则。");
+  assert.equal(status.textContent, "北京地区 12 道题，来自 27 则赏析。全国卷另有 15 道，目前 1 道对上了材料，其余暂时还没有对口的则。");
   assert.equal(/\bfetch\b|XMLHttpRequest/.test(read("js/timu.js")), false);
 });
 
@@ -316,8 +316,8 @@ test("national questions are a checked catalog and stay separate from the Beijin
   assert.equal(root.querySelector("#timu-empty").hasAttribute("hidden"), false);
 
   result = applyTimuFilter(root, { year: "2026" });
-  assert.equal(result.shown, 6);
-  assert.equal(visible().filter((card) => card.dataset.district !== "quanguo").length, 4);
+  assert.equal(result.shown, 7);
+  assert.equal(visible().filter((card) => card.dataset.district !== "quanguo").length, 5);
 
   const beijing = applyTimuFilter(root, { district: "beijing" });
   assert.equal(beijing.shown, 5);
@@ -332,7 +332,7 @@ test("every page nav offers 按题找 beside 目录 and 关于", () => {
   for (const name of readdirSync(new URL("hedu/", root))) {
     if (name.endsWith(".html")) pages.push(`hedu/${name}`);
   }
-  assert.equal(pages.length, 38);
+  assert.equal(pages.length, 39);
   for (const name of pages) {
     const nav = read(name).match(/<nav[\s\S]*?<\/nav>/)[0];
     const catalog = nav.indexOf(">目录<");
