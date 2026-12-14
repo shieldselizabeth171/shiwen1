@@ -339,6 +339,7 @@ ${bodyHtml}
 </main>
 <footer class="site-foot">
   <p>${FOOTER_HTML.replace("{{PREFIX}}", prefix)}</p>
+  <p class="friend-links">友情链接：<a href="https://gxwtf.cn" target="_blank" rel="noopener noreferrer">广学社</a></p>
 </footer>
 <script type="module" src="${prefix}js/site.js"></script>
 ${extraScript}
