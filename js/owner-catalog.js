@@ -537,6 +537,7 @@ export function renderPublicEssay(entry, neighbors = {}) {
 
 <footer class="site-foot">
   <p>${FOOTER}</p>
+  <p class="friend-links">友情链接：<a href="https://gxwtf.cn" target="_blank" rel="noopener noreferrer">广学社</a></p>
 </footer>
 <script type="module" src="../js/site.js"></script>
 </body>

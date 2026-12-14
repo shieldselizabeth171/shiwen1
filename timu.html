@@ -27,6 +27,7 @@
     <h1>按题找材料</h1>
     <p class="lead">公开目录的 27 则赏析，各自在「对口拆题」里写明了对上的题。这一页按题目倒过来排：一道题下面是已经对上的则，点进去就能读。同题共读里若已经点明这道题怎么合着写，说明会附在题下。</p>
     <p class="lead">这里也收了 2022–2026 年教育部教育考试院统一命制的全国卷大作文，共 15 道，和北京卷、区模列在同一页。可以按卷别和年份筛选，也可以搜索题名、卷名或短称。全国卷只有赏析真正对得上该题的写作任务，才会挂在题下；主题相近不算。多数题暂时还没有对口的则，题名仍留在这里，并写明「本站暂时没有对口的则」。</p>
+    <p class="lead">页面下方还收录了<a href="#gxexercise-bank">北京语文作文题库</a>（涵盖历年北京高考真题及各区期中、期末、一模、二模原题，题库数据来源于<a href="https://ti.gxwtf.cn/" target="_blank" rel="noopener noreferrer">广学题库</a>）。</p>
   </header>
   <div id="timu-app">
     <form class="timu-find" role="search" action="timu.html">
@@ -277,12 +278,40 @@
 </section>
     </div>
   </div>
+  <section class="gx-bank" id="gxexercise-bank" aria-labelledby="gx-bank-heading">
+    <h2 id="gx-bank-heading">北京语文作文题库</h2>
+    <p class="lead">收录来自<a href="https://ti.gxwtf.cn/" target="_blank" rel="noopener noreferrer">广学题库</a>的北京高三语文大作文原题（含历年北京高考真题及各区一模、二模、期中、期末考试），支持按考区、考试类别、年份与题干关键词检索。<strong>本题库数据来源于广学题库。</strong></p>
+    <form class="timu-find gx-find" role="search" action="timu.html#gxexercise-bank">
+      <p>
+        <label for="gx-q">搜索北京作文题</label>
+        <input id="gx-q" type="search" name="gxq" placeholder="搜索题名、区名、年份或题干关键词" autocomplete="off">
+      </p>
+      <fieldset>
+        <legend>按考区</legend>
+        <div class="timu-options" id="gx-districts"></div>
+      </fieldset>
+      <fieldset>
+        <legend>按考试类别</legend>
+        <div class="timu-options" id="gx-exams"></div>
+      </fieldset>
+      <fieldset>
+        <legend>按年份</legend>
+        <div class="timu-options" id="gx-years"></div>
+      </fieldset>
+    </form>
+    <noscript><p>浏览和筛选北京语文作文题库（数据来源于广学题库）需要启用浏览器的 JavaScript。</p></noscript>
+    <p class="meta-line" id="gx-status" aria-live="polite">正在加载北京语文作文题库（数据来源于广学题库）…</p>
+    <p id="gx-empty" class="timu-empty" hidden>没有符合条件的北京语文作文题。</p>
+    <div class="gx-list" id="gx-list"></div>
+  </section>
 </main>
 
 <footer class="site-foot">
   <p>赏析笔记按 <a href="LICENSE">CC BY 4.0</a> 开源。原文版权归原作者和原媒体，请点击各则中的链接阅读全文。本项目不转载原文，也不收录英文内容或社交平台上的英文帖文。</p>
+  <p class="friend-links">友情链接：<a href="https://gxwtf.cn" target="_blank" rel="noopener noreferrer">广学社</a></p>
 </footer>
 <script type="module" src="js/site.js"></script>
 <script type="module" src="js/timu.js"></script>
+<script type="module" src="js/gxexercise.js"></script>
 </body>
 </html>

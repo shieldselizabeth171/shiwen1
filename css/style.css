@@ -1623,6 +1623,89 @@ html[data-theme="dark"] .ref-table th {
   background: rgba(255, 255, 255, 0.06);
 }
 
+/* 北京语文作文题库（广学题库）与页尾友情链接 */
+.gx-bank {
+  margin-top: 2.6rem;
+  padding-top: 1.8rem;
+  border-top: 1px solid var(--line);
+}
+.gx-bank > h2 {
+  margin: 0 0 0.55rem;
+}
+.gx-bank > .lead {
+  color: var(--muted);
+  margin: 0 0 1.05rem;
+}
+.gx-list {
+  display: grid;
+  gap: 0.95rem;
+  margin-top: 0.9rem;
+}
+.gx-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 1.15rem 1.3rem 1.2rem;
+}
+.gx-card h3 {
+  margin: 0 0 0.45rem;
+  font-size: 1.08rem;
+  line-height: 1.45;
+}
+.gx-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.7rem;
+}
+.gx-detail {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  padding: 0.55rem 0.85rem;
+}
+.gx-detail summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--accent);
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+.gx-prompt {
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  border-top: 1px dashed var(--line);
+  font-size: 0.96rem;
+  line-height: 1.75;
+}
+.gx-prompt p {
+  margin: 0 0 0.65rem;
+  white-space: pre-line;
+}
+.gx-prompt p:last-child {
+  margin-bottom: 0;
+}
+.friend-links {
+  margin: 0.45rem 0 0;
+  color: var(--faint);
+  font-size: 0.84rem;
+}
+.friend-links a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+html[data-theme="dark"] .gx-card {
+  background: var(--paper-elevated);
+  border-color: var(--line);
+}
+html[data-theme="dark"] .gx-detail {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--line);
+}
+
 /* 打印样式：永远保持干净黑白纸面 */
 @media print {
   html, html[data-theme="dark"] {
@@ -1644,14 +1727,14 @@ html[data-theme="dark"] .ref-table th {
     --link-hover: #1d1d1f;
     --shadow: none;
   }
-  .site-nav, .read-progress, .pager, .skip, .theme-toggle, .to-top, .export-actions, .timu-find,
+  .site-nav, .read-progress, .pager, .skip, .theme-toggle, .to-top, .export-actions, .timu-find, .gx-find,
   .personal .actions-top, .personal .reading-actions-top, #owner-catalog { display: none !important; }
   header.hero h1 {
     background: none !important;
     -webkit-text-fill-color: #1d1d1f !important;
     color: #1d1d1f !important;
   }
-  body, .wrap, .issue, .personal .panel, .source-box, .notice, .hedu-box, .deep, .library-intro, .sixiang-question, .revision-note, .sample-essay, .ref-table-wrap,
+  body, .wrap, .issue, .gx-card, .gx-detail, .personal .panel, .source-box, .notice, .hedu-box, .deep, .library-intro, .sixiang-question, .revision-note, .sample-essay, .ref-table-wrap,
   html[data-theme="dark"] body,
   html[data-theme="dark"] .notice,
   html[data-theme="dark"] .source-box,
