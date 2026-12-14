@@ -272,7 +272,7 @@ test("catalog files add one essay without a 同题共读 page", () => {
   assert.equal(item.href, publicEssayFile(completeEntry));
   const next = insertCatalogEntry(index, item);
   assert.equal(read("index.html"), index);
-  assert.match(next, /目前收录 27 则/);
+  assert.match(next, /目前收录 28 则/);
   assert.match(next, new RegExp(`href="${item.href}"`));
   assert.match(next, /id="catalog-added"/);
   assert.equal((next.match(/hedu\//g) || []).length, (index.match(/hedu\//g) || []).length);
@@ -280,7 +280,7 @@ test("catalog files add one essay without a 同题共读 page", () => {
   const again = insertCatalogEntry(next, { ...item, title: "改过的标题" });
   assert.equal((again.match(new RegExp(item.href.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) || []).length, 1);
   assert.match(again, /改过的标题/);
-  assert.match(again, /目前收录 27 则/);
+  assert.match(again, /目前收录 28 则/);
   const patched = patchNextPager(previous, { href: `../${item.href}`, title: completeEntry.title });
   assert.equal(read("essays/fangbian-pibei.html"), previous);
   assert.match(patched, /下一则：手里的光/);
@@ -291,11 +291,11 @@ test("catalog files add one essay without a 同题共读 page", () => {
   assert.deepEqual(bundle.files.map((file) => file.path), [
     item.href,
     "index.html",
-    "essays/manping-dajieguo.html",
+    "essays/qi-yu-dao.html",
   ]);
   assert.equal(bundle.files[0].contents.includes(bodyMarker), false);
   assert.match(bundle.files[0].contents, /短引一句/);
-  assert.match(bundle.files[1].contents, /目前收录 27 则/);
+  assert.match(bundle.files[1].contents, /目前收录 28 则/);
   assert.match(bundle.files[2].contents, /下一则：手里的光/);
   assert.match(bundle.instructions, /不要合并/);
   assert.match(bundle.instructions, /不要直接推送/);
@@ -303,7 +303,7 @@ test("catalog files add one essay without a 同题共读 page", () => {
   const missing = buildPublishBundle({ entry: completeEntry, indexHtml: "" });
   assert.equal(missing.files.some((file) => file.path === "catalog-snippet.html"), true);
   assert.equal(missing.files.some((file) => file.path === "index.html"), false);
-  assert.equal(previousCatalogItem(index, item.href).href, "essays/manping-dajieguo.html");
+  assert.equal(previousCatalogItem(index, item.href).href, "essays/qi-yu-dao.html");
 });
 
 test("the owner library id is filled in and public pages do not advertise the tool", () => {
